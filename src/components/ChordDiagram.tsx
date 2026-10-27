@@ -16,7 +16,14 @@ export function ChordDiagram({ chord }: { chord: string }) {
 
   return (
     <figure className="flex flex-col items-center">
-      <figcaption className="text-chord text-sm font-bold">{chord}</figcaption>
+      <figcaption
+        className={`text-chord mb-0.5 max-w-full font-bold whitespace-nowrap ${
+          // Long names such as "F#m7(11)/C#" step down a size to fit the panel.
+          chord.length > 6 ? "text-xs" : chord.length > 4 ? "text-sm" : "text-base"
+        }`}
+      >
+        {chord}
+      </figcaption>
       {shape ? (
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}

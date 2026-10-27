@@ -1,14 +1,4 @@
-import {
-  ALargeSmall,
-  Grid2x2,
-  Minus,
-  Moon,
-  Pause,
-  Play,
-  Plus,
-  Sun,
-  type LucideIcon,
-} from "lucide-react";
+import { Grid2x2, Minus, Moon, Pause, Play, Plus, Sun, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ChordDiagram } from "@/components/ChordDiagram";
@@ -78,23 +68,28 @@ export function SongView({
   const key = song.key && transposeChord(song.key, transpose);
 
   return (
-    <div className="pb-24">
-      <header className="flex items-start gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3">
+    <div className="pb-28">
+      <header className="flex items-start gap-2 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
         {leading}
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">{song.title}</h1>
-          <p className="text-stone-500 dark:text-stone-400">
-            {song.artist}
-            {key && <span className="ml-3">Key {key}</span>}
-            {song.capo > 0 && <span className="ml-3">Capo {song.capo}</span>}
-          </p>
+        <div className="min-w-0 flex-1 pt-1">
+          <h1 className="text-3xl leading-tight font-bold">{song.title}</h1>
+          {(song.artist || song.capo > 0) && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-500 dark:text-stone-400">
+              {song.artist}
+              {song.capo > 0 && (
+                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                  Capo {song.capo}
+                </span>
+              )}
+            </p>
+          )}
         </div>
         {actions}
       </header>
 
-      <div className="flex items-start">
+      <div className="flex items-start gap-3 pr-3">
         <main
-          className="min-w-0 flex-1 px-5"
+          className="min-w-0 flex-1 pl-5"
           style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
         >
           <SongSheet song={parsed} />
@@ -102,7 +97,14 @@ export function SongView({
         </main>
 
         {showChords && chords.length > 0 && (
-          <aside className="sticky top-0 grid max-h-[calc(100dvh-5rem)] w-24 shrink-0 gap-3 overflow-y-auto border-l border-stone-200 px-2 py-3 sm:w-28 dark:border-stone-800">
+          <aside
+            aria-label="Chords in this song"
+            className="sticky top-3 grid max-h-[calc(100dvh-7.5rem)] w-24 shrink-0 gap-4 overflow-y-auto rounded-2xl bg-stone-50 px-2 pt-3 pb-12 sm:w-28 dark:bg-stone-900/70"
+            // Fades the last diagrams out above the toolbar instead of cutting them off.
+            style={{
+              maskImage: "linear-gradient(to bottom, black calc(100% - 3rem), transparent)",
+            }}
+          >
             {chords.map((chord) => (
               <ChordDiagram key={chord} chord={chord} />
             ))}
@@ -110,74 +112,95 @@ export function SongView({
         )}
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-stone-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
-        <Group label="Transpose">
-          <IconButton
-            icon={Minus}
-            label="Transpose down"
-            onClick={() => setTranspose(transpose - 1)}
-          />
-          <button
-            className="min-w-14 rounded-md py-1 text-center font-semibold tabular-nums"
-            onClick={() => setTranspose(0)}
-            aria-label="Reset transpose"
-          >
-            {transpose === 0 ? "0" : transpose > 0 ? `+${transpose}` : transpose}
-          </button>
-          <IconButton
-            icon={Plus}
-            label="Transpose up"
-            onClick={() => setTranspose(transpose + 1)}
-          />
-        </Group>
+      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          <Pill label="Transpose">
+            <IconButton
+              icon={Minus}
+              label="Transpose down"
+              onClick={() => setTranspose(transpose - 1)}
+            />
+            {/* Shows the key being played, which is what a musician transposes to. */}
+            <button
+              type="button"
+              onClick={() => setTranspose(0)}
+              disabled={transpose === 0}
+              className="flex min-w-24 items-baseline justify-center gap-1.5 px-1 font-semibold whitespace-nowrap"
+              title={transpose === 0 ? "Original key" : "Back to the original key"}
+            >
+              {key ? (
+                <>
+                  <span className="text-sm font-normal text-stone-500">Key</span>
+                  <span className="text-chord">{key}</span>
+                </>
+              ) : (
+                <span className="text-sm font-normal text-stone-500">Transpose</span>
+              )}
+              {transpose !== 0 && (
+                <span className="text-xs text-stone-500 tabular-nums">
+                  {transpose > 0 ? `+${transpose}` : transpose}
+                </span>
+              )}
+            </button>
+            <IconButton
+              icon={Plus}
+              label="Transpose up"
+              onClick={() => setTranspose(transpose + 1)}
+            />
+          </Pill>
 
-        <Group label="Text size">
-          <IconButton
-            icon={Minus}
-            label="Smaller text"
-            onClick={() => setFontStep((s) => Math.max(0, s - 1))}
-          />
-          <ALargeSmall className="size-5 text-stone-500" aria-hidden />
-          <IconButton
-            icon={Plus}
-            label="Larger text"
-            onClick={() => setFontStep((s) => Math.min(FONT_SIZES.length - 1, s + 1))}
-          />
-        </Group>
+          <Pill label="Text size">
+            <TextButton
+              label="Smaller text"
+              onClick={() => setFontStep((s) => Math.max(0, s - 1))}
+              disabled={fontStep === 0}
+              className="text-sm"
+            />
+            <TextButton
+              label="Larger text"
+              onClick={() => setFontStep((s) => Math.min(FONT_SIZES.length - 1, s + 1))}
+              disabled={fontStep === FONT_SIZES.length - 1}
+              className="text-xl"
+            />
+          </Pill>
 
-        <Group label="Auto-scroll">
-          <IconButton
-            icon={playing ? Pause : Play}
-            label={playing ? "Pause scrolling" : "Start scrolling"}
-            onClick={() => setPlaying((p) => !p)}
-            active={playing}
-          />
-          <IconButton
-            icon={Minus}
-            label="Slower"
-            onClick={() => setSpeed((s) => Math.max(1, s - 1))}
-          />
-          <span className="w-5 text-center font-semibold tabular-nums">{speed}</span>
-          <IconButton
-            icon={Plus}
-            label="Faster"
-            onClick={() => setSpeed((s) => Math.min(SCROLL_SPEEDS.length, s + 1))}
-          />
-        </Group>
+          <Pill label="Auto-scroll">
+            <IconButton
+              icon={playing ? Pause : Play}
+              label={playing ? "Pause scrolling" : "Start scrolling"}
+              onClick={() => setPlaying((p) => !p)}
+              active={playing}
+            />
+            <IconButton
+              icon={Minus}
+              label="Slower"
+              onClick={() => setSpeed((s) => Math.max(1, s - 1))}
+            />
+            <span className="px-0.5 text-center whitespace-nowrap">
+              <span className="text-sm text-stone-500">Speed</span>{" "}
+              <span className="font-semibold tabular-nums">{speed}</span>
+            </span>
+            <IconButton
+              icon={Plus}
+              label="Faster"
+              onClick={() => setSpeed((s) => Math.min(SCROLL_SPEEDS.length, s + 1))}
+            />
+          </Pill>
 
-        <Group label="View">
-          <IconButton
-            icon={Grid2x2}
-            label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
-            onClick={() => setShowChords((s) => !s)}
-            active={showChords}
-          />
-          <IconButton
-            icon={theme === "dark" ? Sun : Moon}
-            label={theme === "dark" ? "Light mode" : "Dark mode"}
-            onClick={toggleTheme}
-          />
-        </Group>
+          <Pill label="View">
+            <IconButton
+              icon={Grid2x2}
+              label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
+              onClick={() => setShowChords((s) => !s)}
+              active={showChords}
+            />
+            <IconButton
+              icon={theme === "dark" ? Sun : Moon}
+              label={theme === "dark" ? "Light mode" : "Dark mode"}
+              onClick={toggleTheme}
+            />
+          </Pill>
+        </div>
       </nav>
     </div>
   );
@@ -220,9 +243,14 @@ function usePedalKeys(togglePlaying: () => void, onNext?: () => void, onPrevious
   }, [togglePlaying, onNext, onPrevious]);
 }
 
-function Group({ label, children }: { label: string; children: ReactNode }) {
+/** A set of related toolbar controls, drawn as one rounded pill. */
+function Pill({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-1">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex h-12 items-center rounded-full bg-stone-100 px-1 dark:bg-stone-900"
+    >
       {children}
     </div>
   );
@@ -245,13 +273,39 @@ function IconButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+      className={`flex size-10 items-center justify-center rounded-full transition-colors ${
         active
           ? "bg-amber-500 text-stone-950"
-          : "text-stone-700 hover:bg-stone-100 active:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700"
+          : "text-stone-700 hover:bg-stone-200 active:bg-stone-300 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700"
       }`}
     >
       <Icon className="size-5" aria-hidden />
+    </button>
+  );
+}
+
+/** A letter "A" drawn small or large: the text size buttons. */
+function TextButton({
+  label,
+  onClick,
+  disabled,
+  className,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={`flex size-10 items-center justify-center rounded-full font-semibold text-stone-700 hover:bg-stone-200 disabled:opacity-30 dark:text-stone-300 dark:hover:bg-stone-800 ${className}`}
+    >
+      A
     </button>
   );
 }
