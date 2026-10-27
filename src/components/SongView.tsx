@@ -1,11 +1,10 @@
-import { Grid2x2, Minus, Moon, Pause, Play, Plus, Sun, type LucideIcon } from "lucide-react";
+import { Grid2x2, Minus, Pause, Play, Plus, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ChordDiagram } from "@/components/ChordDiagram";
 import { SongSheet } from "@/components/SongSheet";
 import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
 import { useStoredState } from "@/hooks/useStoredState";
-import { useTheme } from "@/hooks/useTheme";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
@@ -56,7 +55,6 @@ export function SongView({
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
-  const { theme, toggle: toggleTheme } = useTheme();
 
   useWakeLock();
   useAutoScroll(
@@ -79,7 +77,7 @@ export function SongView({
 
   return (
     <div className="pb-28">
-      <header className="flex items-start gap-2 px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-6">
+      <header className="flex items-start gap-2 px-5 pt-4 pb-6">
         {leading}
         <div className="min-w-0 flex-1 pt-1">
           <h1 className="text-3xl leading-tight font-bold">{song.title}</h1>
@@ -114,7 +112,7 @@ export function SongView({
         {showChords && chords.length > 0 && (
           <aside
             aria-label="Chords in this song"
-            className="sticky top-3 grid max-h-[calc(100dvh-7.5rem)] w-24 shrink-0 gap-4 overflow-y-auto rounded-2xl bg-stone-50 px-2 pt-3 pb-12 sm:w-28 dark:bg-stone-900/70"
+            className="sticky top-[calc(var(--header-offset,0px)+0.75rem)] grid max-h-[calc(100dvh-var(--header-offset,0px)-7.5rem)] transition-[top,max-height] duration-200 w-24 shrink-0 gap-4 overflow-y-auto rounded-2xl bg-stone-50 px-2 pt-3 pb-12 sm:w-28 dark:bg-stone-900/70"
             // Fades the last diagrams out above the toolbar instead of cutting them off.
             style={{
               maskImage: "linear-gradient(to bottom, black calc(100% - 3rem), transparent)",
@@ -212,11 +210,6 @@ export function SongView({
               label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
               onClick={() => setShowChords((s) => !s)}
               active={showChords}
-            />
-            <IconButton
-              icon={theme === "dark" ? Sun : Moon}
-              label={theme === "dark" ? "Light mode" : "Dark mode"}
-              onClick={toggleTheme}
             />
           </Pill>
         </div>

@@ -63,7 +63,7 @@ export function SetlistPage() {
   const error = add.error ?? remove.error ?? move.error;
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-32">
+    <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
       <nav className="mb-6 flex items-center justify-between">
         <Link
           to="/?tab=setlists"

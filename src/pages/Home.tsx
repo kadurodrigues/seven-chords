@@ -1,11 +1,10 @@
-import { ListMusic, LogOut, Music, Plus, Search } from "lucide-react";
+import { ListMusic, Music, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { useAuth } from "@/components/AuthProvider";
 import { NextGig } from "@/components/NextGig";
 import { SetlistList } from "@/components/SetlistList";
-import { iconButton, primaryButton } from "@/components/ui";
+import { primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
 import { transposeChord } from "@/lib/chords";
 import { useSetlists } from "@/lib/setlists";
@@ -14,37 +13,13 @@ import { indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
 type Tab = "songs" | "setlists";
 
 export function Home() {
-  const { profile, signOut } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "setlists" ? "setlists" : "songs";
   const songCount = useSongs().data?.length;
   const setlistCount = useSetlists().data?.length;
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-10">
-      <header className="mb-8 flex items-center gap-3">
-        <img src="/favicon.svg" alt="" className="size-9" />
-        <h1 className="flex-1 text-2xl font-bold">Seven Chords</h1>
-        {profile?.avatarUrl && (
-          <img
-            src={profile.avatarUrl}
-            alt={profile.name ?? ""}
-            title={profile.name ?? profile.email ?? ""}
-            className="size-8 rounded-full"
-            referrerPolicy="no-referrer"
-          />
-        )}
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className={iconButton}
-          aria-label="Sign out"
-          title="Sign out"
-        >
-          <LogOut className="size-5" aria-hidden />
-        </button>
-      </header>
-
+    <main className="mx-auto max-w-3xl px-5 pt-6 pb-10">
       <NextGig />
 
       <nav className="mb-5 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-900">

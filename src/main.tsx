@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
 import "./index.css";
+import { AppLayout } from "./components/AppHeader";
 import { AuthProvider, useAuth } from "./components/AuthProvider";
 import { RequireAuth } from "./components/RequireAuth";
 import { Home } from "./pages/Home";
@@ -57,12 +58,14 @@ createRoot(document.getElementById("root")!).render(
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route element={<RequireAuth />}>
-              <Route path="/" element={<Home />} />
-              <Route path="/songs/new" element={<SongEditor />} />
-              <Route path="/songs/:id" element={<SongPage />} />
-              <Route path="/songs/:id/edit" element={<SongEditor />} />
-              <Route path="/setlists/:id" element={<SetlistPage />} />
-              <Route path="/setlists/:id/play/:number" element={<SetlistPlay />} />
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<Home />} />
+                <Route path="/songs/new" element={<SongEditor />} />
+                <Route path="/songs/:id" element={<SongPage />} />
+                <Route path="/songs/:id/edit" element={<SongEditor />} />
+                <Route path="/setlists/:id" element={<SetlistPage />} />
+                <Route path="/setlists/:id/play/:number" element={<SetlistPlay />} />
+              </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -129,7 +129,7 @@ function SongForm({ song }: { song?: Song }) {
   return (
     <form
       onSubmit={submit}
-      className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-28"
+      className="mx-auto flex min-h-[calc(100dvh-3.5rem)] max-w-3xl flex-col px-5 pt-4 pb-28"
     >
       <header className="mb-8 flex items-center gap-2">
         <button type="button" onClick={cancel} className={`${iconButton} -ml-3`} aria-label="Back">
