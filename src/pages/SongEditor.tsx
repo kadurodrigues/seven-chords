@@ -1,19 +1,12 @@
-import { ChevronLeft, Eye, Pencil, Trash2, Wand2 } from "lucide-react";
+import { ChevronLeft, Eye, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
 import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { SongSheet } from "@/components/SongSheet";
-import {
-  dangerButton,
-  field,
-  iconButton,
-  label,
-  primaryButton,
-  secondaryButton,
-} from "@/components/ui";
+import { dangerButton, iconButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
-import { useAddToSetlist, useSetlists } from "@/lib/setlists";
+import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
 
 const EMPTY: SongFields = { title: "", artist: "", key: "", capo: 0, content: "" };
@@ -36,7 +29,7 @@ function SongForm({ song }: { song?: Song }) {
   const navigate = useNavigate();
   const save = useSaveSong();
   const addToSetlist = useAddToSetlist();
-  // Opened from a setlist's "Paste a new song": the new song joins that setlist too.
+  // Opened from a setlist's "Add new song": the new song joins that setlist too.
   const [params] = useSearchParams();
   const setlists = useSetlists();
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
@@ -129,169 +122,221 @@ function SongForm({ song }: { song?: Song }) {
     if (deleted) navigate("/", { replace: true });
   };
 
+  const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";
+  const busy = save.isPending || addToSetlist.isPending;
+  const error = save.error ?? remove.error ?? addToSetlist.error;
+
   return (
     <form
       onSubmit={submit}
-      className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-6"
+      className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-28"
     >
-      <header className="mb-4 flex items-center gap-2">
+      <header className="mb-8 flex items-center gap-2">
         <button type="button" onClick={cancel} className={`${iconButton} -ml-3`} aria-label="Back">
           <ChevronLeft className="size-6" aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold">{song ? "Edit song" : "New song"}</h1>
+          <h1 className="text-lg font-semibold">{song ? "Edit song" : "New song"}</h1>
           {setlist && (
-            <p className="truncate text-stone-500 dark:text-stone-400">
-              Will be added to {setlist.name}
+            <p className="truncate text-sm text-stone-500 dark:text-stone-400">
+              Adding to {setlist.name}, {formatGigDate(setlist.gig_date)}
             </p>
           )}
         </div>
-        <button type="submit" className={primaryButton} disabled={save.isPending}>
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
       </header>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr]">
-        <div className="col-span-2 sm:col-span-1">
-          <label className={label} htmlFor="title">
-            Title
+      {/* Title and artist sit where they will on the song screen, at the same size. */}
+      <div className="mb-6">
+        <input
+          className="w-full bg-transparent text-3xl font-bold outline-none placeholder:text-stone-300 dark:placeholder:text-stone-700"
+          value={fields.title}
+          onChange={(e) => set("title", e.target.value)}
+          placeholder="Song title"
+          aria-label="Title"
+          required
+          maxLength={300}
+          autoFocus={!song}
+        />
+        <input
+          className="mt-1 w-full bg-transparent text-lg text-stone-600 outline-none placeholder:text-stone-300 dark:text-stone-300 dark:placeholder:text-stone-700"
+          value={fields.artist}
+          onChange={(e) => set("artist", e.target.value)}
+          placeholder="Artist"
+          aria-label="Artist"
+          maxLength={300}
+        />
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 pr-1 pl-4 focus-within:border-amber-500 dark:border-stone-700">
+            <span className="text-stone-500 dark:text-stone-400">Key</span>
+            <input
+              className="text-chord w-16 bg-transparent font-bold outline-none placeholder:font-semibold placeholder:text-amber-700/40 dark:placeholder:text-amber-300/40"
+              value={fields.key}
+              onChange={(e) => set("key", e.target.value)}
+              placeholder={keyGuess || "auto"}
+              aria-label="Key"
+              title={
+                keyGuess && !fields.key ? `Guessed from the first chord: ${keyGuess}` : undefined
+              }
+              maxLength={12}
+            />
           </label>
-          <input
-            id="title"
-            className={field}
-            value={fields.title}
-            onChange={(e) => set("title", e.target.value)}
-            required
-            maxLength={300}
-          />
-        </div>
-        <div className="col-span-2 sm:col-span-1">
-          <label className={label} htmlFor="artist">
-            Artist
-          </label>
-          <input
-            id="artist"
-            className={field}
-            value={fields.artist}
-            onChange={(e) => set("artist", e.target.value)}
-            maxLength={300}
-          />
-        </div>
-        <div>
-          <label className={label} htmlFor="key">
-            Key
-          </label>
-          <input
-            id="key"
-            className={field}
-            value={fields.key}
-            onChange={(e) => set("key", e.target.value)}
-            placeholder={keyGuess}
-            maxLength={12}
-          />
-        </div>
-        <div>
-          <label className={label} htmlFor="capo">
-            Capo
-          </label>
-          <select
-            id="capo"
-            className={field}
-            value={fields.capo}
-            onChange={(e) => set("capo", Number(e.target.value))}
+
+          <div
+            role="group"
+            aria-label="Capo"
+            className="flex h-11 items-center rounded-full border border-stone-300 dark:border-stone-700"
           >
-            {Array.from({ length: 13 }, (_, fret) => (
-              <option key={fret} value={fret}>
-                {fret === 0 ? "None" : fret}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              onClick={() => set("capo", Math.max(0, fields.capo - 1))}
+              disabled={fields.capo === 0}
+              className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+              aria-label="Capo down"
+            >
+              <Minus className="size-4" aria-hidden />
+            </button>
+            <span className="min-w-20 text-center tabular-nums" aria-live="polite">
+              {fields.capo === 0 ? "No capo" : `Capo ${fields.capo}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => set("capo", Math.min(12, fields.capo + 1))}
+              disabled={fields.capo === 12}
+              className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+              aria-label="Capo up"
+            >
+              <Plus className="size-4" aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
 
-      <div className="mb-2 flex items-center gap-2">
-        <div className="flex flex-1 gap-1">
-          <button
-            type="button"
-            onClick={() => setPreview(false)}
-            className={`${secondaryButton} ${!preview ? "border-amber-500!" : ""}`}
-            aria-pressed={!preview}
-          >
-            <Pencil className="size-4" aria-hidden /> Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => setPreview(true)}
-            className={`${secondaryButton} ${preview ? "border-amber-500!" : ""}`}
-            aria-pressed={preview}
-          >
-            <Eye className="size-4" aria-hidden /> Preview
-          </button>
-        </div>
-        {!preview && (
-          <button
-            type="button"
-            onClick={convertAll}
-            className={secondaryButton}
-            title="Turn chords written on the line above the lyrics into inline chords"
-          >
-            <Wand2 className="size-4" aria-hidden /> Convert
-          </button>
-        )}
-      </div>
-
-      {preview ? (
-        <div className="min-h-96 flex-1 rounded-lg border border-stone-200 p-4 text-lg dark:border-stone-800">
-          {fields.content.trim() ? (
-            <SongSheet song={parsed} />
-          ) : (
-            <p className="text-stone-500">Nothing to preview yet.</p>
+      <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
+        <div className="flex items-center gap-2 border-b border-stone-200 bg-stone-50 px-2 py-2 dark:border-stone-800 dark:bg-stone-900">
+          <div role="tablist" className="flex rounded-full bg-stone-200/70 p-1 dark:bg-stone-800">
+            {(["Edit", "Preview"] as const).map((mode) => {
+              const active = (mode === "Preview") === preview;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPreview(mode === "Preview")}
+                  className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                    active
+                      ? "bg-white text-stone-900 shadow-sm dark:bg-stone-950 dark:text-stone-100"
+                      : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+                  }`}
+                >
+                  {mode === "Edit" ? (
+                    <Pencil className="size-3.5" aria-hidden />
+                  ) : (
+                    <Eye className="size-3.5" aria-hidden />
+                  )}
+                  {mode}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex-1" />
+          {!preview && fields.content.trim() && (
+            <button
+              type="button"
+              onClick={convertAll}
+              className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 dark:text-stone-300 dark:hover:bg-stone-800"
+              title="Move chords written on the line above the lyrics into place"
+            >
+              <Wand2 className="size-4" aria-hidden /> Convert
+            </button>
           )}
         </div>
-      ) : (
-        <textarea
-          className={`${field} min-h-96 flex-1 font-mono text-base leading-relaxed`}
-          value={fields.content}
-          onChange={(e) => {
-            set("content", e.target.value);
-            setNotice(null);
-          }}
-          onPaste={onPaste}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder={
-            "Paste a song from any chord site; chords above the lyrics are converted automatically.\n\n" +
-            "Or write ChordPro: [G]Take me down to the [D]paradise city\n" +
-            "{comment: Chorus}"
-          }
-        />
-      )}
 
-      {notice && !preview && (
-        <p className="mt-2 text-stone-500 dark:text-stone-400" role="status">
-          {notice}
-        </p>
-      )}
+        {preview ? (
+          <div className="min-h-[28rem] flex-1 p-5 text-lg">
+            {fields.content.trim() ? (
+              <SongSheet song={parsed} />
+            ) : (
+              <p className="text-stone-500">Paste the song in Edit first, then check it here.</p>
+            )}
+          </div>
+        ) : (
+          <div className="relative flex min-h-[28rem] flex-1">
+            <textarea
+              className="w-full flex-1 resize-none bg-transparent p-5 font-mono text-[15px] leading-7 outline-none"
+              value={fields.content}
+              onChange={(e) => {
+                set("content", e.target.value);
+                setNotice(null);
+              }}
+              onPaste={onPaste}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              aria-label="Lyrics and chords"
+            />
+            {!fields.content && <PasteHint />}
+          </div>
+        )}
 
-      {(save.error || remove.error || addToSetlist.error) && (
-        <p className="mt-3 text-red-600 dark:text-red-400">
-          {(save.error ?? remove.error ?? addToSetlist.error)?.message}
-        </p>
-      )}
-
-      {song && (
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            onClick={destroy}
-            className={dangerButton}
-            disabled={remove.isPending}
+        {notice && !preview && (
+          <p
+            className="border-t border-stone-200 px-5 py-3 text-sm text-stone-600 dark:border-stone-800 dark:text-stone-300"
+            role="status"
           >
-            <Trash2 className="size-4" aria-hidden /> Delete song
+            {notice}
+          </p>
+        )}
+      </section>
+
+      {error && <p className="mt-3 text-red-600 dark:text-red-400">{error.message}</p>}
+
+      {/* Actions live at the bottom, in thumb reach on a tablet. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {song && (
+            <button
+              type="button"
+              onClick={destroy}
+              className={`${dangerButton} -ml-4`}
+              disabled={remove.isPending}
+            >
+              <Trash2 className="size-4" aria-hidden /> Delete
+            </button>
+          )}
+          <div className="flex-1" />
+          <button type="button" onClick={cancel} className={secondaryButton}>
+            Cancel
+          </button>
+          <button type="submit" className={`${primaryButton} min-w-0`} disabled={busy}>
+            <span className="truncate">{busy ? "Saving…" : saveLabel}</span>
           </button>
         </div>
-      )}
+      </div>
     </form>
+  );
+}
+
+/**
+ * Shown in the empty text box: a faint example of the layout chord sites use, so
+ * it's clear what to paste. It disappears with the first character.
+ */
+function PasteHint() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 p-5 select-none">
+      <p className="mb-5 max-w-md text-lg font-semibold text-stone-500 dark:text-stone-400">
+        Paste a song from Cifra Club, Ultimate Guitar or any chord site.
+      </p>
+      <pre className="mb-5 font-mono text-[15px] leading-7 opacity-70">
+        <span className="text-chord font-bold">{"G              D"}</span>
+        {"\n"}
+        <span className="text-stone-400 dark:text-stone-500">Walking down the road tonight</span>
+      </pre>
+      <p className="max-w-md text-stone-400 dark:text-stone-500">
+        Chords written above the lyrics are moved into place as you paste. You can also type chords
+        inline, like [G]Walking down the [D]road.
+      </p>
+    </div>
   );
 }

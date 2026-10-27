@@ -9,7 +9,8 @@
     <script>
       // Apply the saved theme before first paint, so a dark stage never flashes white.
       try {
-        const theme = localStorage.getItem("theme");
+        // Stored as JSON by useStoredState, e.g. "\"dark\"".
+        const theme = JSON.parse(localStorage.getItem("theme") ?? "null");
         const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
         document.documentElement.classList.toggle("dark", dark);
       } catch {}

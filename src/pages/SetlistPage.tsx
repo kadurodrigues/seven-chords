@@ -3,10 +3,10 @@ import {
   ArrowUp,
   CalendarDays,
   ChevronLeft,
-  ClipboardPaste,
   Library,
   Pencil,
   Play,
+  Plus,
   Trash2,
   X,
 } from "lucide-react";
@@ -109,7 +109,7 @@ export function SetlistPage() {
 
       {entries.length === 0 ? (
         <p className="py-10 text-center text-stone-500">
-          No songs yet. Add them from your library or paste a new one.
+          No songs yet. Add them from your library, or add a new song.
         </p>
       ) : (
         <ol className="divide-y divide-stone-200 dark:divide-stone-800">
@@ -179,7 +179,7 @@ export function SetlistPage() {
           <Library className="size-5" aria-hidden /> Add from library
         </button>
         <Link to={`/songs/new?setlist=${setlist.id}`} className={secondaryButton}>
-          <ClipboardPaste className="size-5" aria-hidden /> Paste a new song
+          <Plus className="size-5" aria-hidden /> Add new song
         </Link>
       </div>
 
