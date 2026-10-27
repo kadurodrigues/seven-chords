@@ -3,20 +3,31 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 const GAP = 10;
 const MARGIN = 8;
 
+/** Room left free at the bottom of the screen for the pages' bottom bars. */
+const BOTTOM_BAR = 96;
+
 /**
  * A panel floating next to the control that opened it: above it for toolbar
- * controls, below it for header ones, kept on screen. Closes on a tap outside or
- * Escape.
+ * controls, below it for header ones, or whichever fits for "auto". Centred on the
+ * control, or lined up with its right edge for menus ("end"). Kept on screen;
+ * closes on a tap outside or Escape.
  */
 export function Popover({
   anchor,
   placement,
+  align = "center",
+  role = "dialog",
+  className = "w-[22rem] p-3",
   label,
   onClose,
   children,
 }: {
   anchor: HTMLElement;
-  placement: "above" | "below";
+  placement: "above" | "below" | "auto";
+  align?: "center" | "end";
+  role?: "dialog" | "menu";
+  /** Width and padding. */
+  className?: string;
   label: string;
   onClose: () => void;
   children: ReactNode;
@@ -28,12 +39,12 @@ export function Popover({
     const place = () => {
       const box = ref.current!.getBoundingClientRect();
       const rect = anchor.getBoundingClientRect();
-      const top = placement === "above" ? rect.top - GAP - box.height : rect.bottom + GAP;
-      const centre = rect.left + rect.width / 2;
-      const left = Math.min(
-        Math.max(MARGIN, centre - box.width / 2),
-        window.innerWidth - box.width - MARGIN,
-      );
+      const fitsBelow = rect.bottom + GAP + box.height <= window.innerHeight - BOTTOM_BAR;
+      const above = placement === "above" || (placement === "auto" && !fitsBelow);
+      const top = above ? rect.top - GAP - box.height : rect.bottom + GAP;
+      const preferred =
+        align === "end" ? rect.right - box.width : rect.left + rect.width / 2 - box.width / 2;
+      const left = Math.min(Math.max(MARGIN, preferred), window.innerWidth - box.width - MARGIN);
       setPosition({ left, top: Math.max(MARGIN, top) });
     };
     place();
@@ -43,7 +54,7 @@ export function Popover({
       window.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
     };
-  }, [anchor, placement]);
+  }, [anchor, placement, align]);
 
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -63,9 +74,9 @@ export function Popover({
   return (
     <div
       ref={ref}
-      role="dialog"
+      role={role}
       aria-label={label}
-      className="fixed z-50 w-[22rem] max-w-[calc(100vw-1rem)] rounded-2xl border border-stone-200 bg-white p-3 shadow-2xl dark:border-stone-700 dark:bg-stone-900"
+      className={`fixed z-50 max-w-[calc(100vw-1rem)] rounded-2xl border border-stone-200 bg-white shadow-2xl dark:border-stone-700 dark:bg-stone-900 ${className}`}
       style={position ?? { left: -9999, top: -9999 }}
     >
       {children}

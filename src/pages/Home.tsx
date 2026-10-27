@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { NextGig } from "@/components/NextGig";
+import { SongActions } from "@/components/SongActions";
 import { SetlistList } from "@/components/SetlistList";
 import { primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
@@ -149,10 +150,10 @@ function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
             {group.map((song) => {
               const key = song.key && transposeChord(song.key, song.transpose);
               return (
-                <li key={song.id}>
+                <li key={song.id} className="-mx-2 flex items-center gap-1">
                   <Link
                     to={`/songs/${song.id}`}
-                    className="-mx-2 flex min-h-16 items-center gap-4 rounded-xl px-2 py-2 hover:bg-stone-50 dark:hover:bg-stone-900"
+                    className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-xl px-2 py-2 hover:bg-stone-50 dark:hover:bg-stone-900"
                   >
                     {/* The key, as a chord tile: how musicians scan for a song. */}
                     <span
@@ -174,6 +175,7 @@ function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
                       )}
                     </span>
                   </Link>
+                  <SongActions song={song} />
                 </li>
               );
             })}

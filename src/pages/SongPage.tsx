@@ -1,6 +1,7 @@
 import { ChevronLeft, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 
+import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
 import { useSavePlaySettings, useSong } from "@/lib/songs";
@@ -23,14 +24,17 @@ export function SongPage() {
         </Link>
       }
       actions={
-        <Link
-          to={`/songs/${song.id}/edit`}
-          className={iconButton}
-          aria-label="Edit song"
-          title="Edit song"
-        >
-          <Pencil className="size-5" aria-hidden />
-        </Link>
+        <div className="flex items-center">
+          <Link
+            to={`/songs/${song.id}/edit`}
+            className={iconButton}
+            aria-label="Edit song"
+            title="Edit song"
+          >
+            <Pencil className="size-5" aria-hidden />
+          </Link>
+          <SongActions song={song} afterDelete="/" />
+        </div>
       }
     />
   );

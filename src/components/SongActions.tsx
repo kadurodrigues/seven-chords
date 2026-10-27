@@ -1,0 +1,241 @@
+import {
+  Check,
+  ChevronLeft,
+  ListPlus,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
+import { useCallback, useState } from "react";
+import { Link, useNavigate } from "react-router";
+
+import {
+  gigWhen,
+  parseGigDate,
+  todayIso,
+  useAddToSetlist,
+  useEntries,
+  useSetlists,
+} from "@/lib/setlists";
+import { useDeleteSong, type Song } from "@/lib/songs";
+
+import { useConfirm } from "./ConfirmDialog";
+import { Popover } from "./Popover";
+import { iconButton } from "./ui";
+
+/**
+ * The ⋯ button for one song, in the song list and on the song screen: edit it, add
+ * it to a setlist, or delete it.
+ */
+export function SongActions({
+  song,
+  afterDelete,
+}: {
+  song: Song;
+  /** Where to go once the song is deleted; stays put when not given. */
+  afterDelete?: string;
+}) {
+  const navigate = useNavigate();
+  const remove = useDeleteSong();
+  const { confirm, dialog } = useConfirm();
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [view, setView] = useState<"actions" | "setlists">("actions");
+  const close = useCallback(() => setAnchor(null), []);
+
+  const destroy = async () => {
+    close();
+    const confirmed = await confirm({
+      title: `Delete “${song.title}”?`,
+      message: "It's removed from your library and from any setlists it's in.",
+      confirmLabel: "Delete song",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    // Leave first: once the song is gone from the cache, the page showing it unmounts.
+    if (afterDelete) navigate(afterDelete, { replace: true });
+    remove.mutate(song.id);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          const target = e.currentTarget;
+          setView("actions");
+          setAnchor((current) => (current ? null : target));
+        }}
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        aria-label={`More for ${song.title}`}
+        title="More"
+        className={`${iconButton} shrink-0 aria-expanded:bg-stone-100 dark:aria-expanded:bg-stone-800`}
+      >
+        <MoreHorizontal className="size-5" aria-hidden />
+      </button>
+
+      {anchor && (
+        <Popover
+          anchor={anchor}
+          placement="auto"
+          align="end"
+          role="menu"
+          className="w-64 p-1.5"
+          label={`Actions for ${song.title}`}
+          onClose={close}
+        >
+          {view === "actions" ? (
+            <>
+              <Item icon={Pencil} to={`/songs/${song.id}/edit`}>
+                Edit
+              </Item>
+              <Item icon={ListPlus} onClick={() => setView("setlists")}>
+                Add to setlist…
+              </Item>
+              <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
+              <Item icon={Trash2} onClick={destroy} danger>
+                Delete
+              </Item>
+            </>
+          ) : (
+            <SetlistChoices song={song} onBack={() => setView("actions")} onDone={close} />
+          )}
+        </Popover>
+      )}
+
+      {remove.error && (
+        <span role="alert" className="sr-only">
+          Couldn't delete {song.title}: {remove.error.message}
+        </span>
+      )}
+      {dialog}
+    </>
+  );
+}
+
+/** The menu's second step: which setlist to add the song to. */
+function SetlistChoices({
+  song,
+  onBack,
+  onDone,
+}: {
+  song: Song;
+  onBack: () => void;
+  onDone: () => void;
+}) {
+  const setlists = useSetlists();
+  const entries = useEntries();
+  const add = useAddToSetlist();
+  const [added, setAdded] = useState<string | null>(null);
+
+  const today = todayIso();
+  const all = setlists.data ?? [];
+  // Upcoming gigs first, soonest at the top; then past gigs, latest first.
+  const ordered = [
+    ...all.filter((s) => s.gig_date >= today).reverse(),
+    ...all.filter((s) => s.gig_date < today),
+  ];
+  const contains = (setlistId: string) =>
+    entries.data?.some((e) => e.setlist_id === setlistId && e.song_id === song.id);
+
+  const choose = (setlistId: string) =>
+    add.mutate(
+      { setlistId, songIds: [song.id] },
+      {
+        onSuccess: () => {
+          setAdded(setlistId);
+          setTimeout(onDone, 700);
+        },
+      },
+    );
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+      >
+        <ChevronLeft className="size-4" aria-hidden /> Add to setlist
+      </button>
+      <div className="max-h-72 overflow-y-auto">
+        {ordered.length === 0 && (
+          <Link
+            to="/?tab=setlists"
+            onClick={onDone}
+            className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            <Plus className="size-4 text-stone-500" aria-hidden /> Make your first setlist
+          </Link>
+        )}
+        {ordered.map((setlist) => {
+          const date = parseGigDate(setlist.gig_date);
+          const already = contains(setlist.id);
+          return (
+            <button
+              key={setlist.id}
+              type="button"
+              role="menuitem"
+              disabled={add.isPending || added !== null}
+              onClick={() => choose(setlist.id)}
+              className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-stone-100 disabled:hover:bg-transparent dark:hover:bg-stone-800"
+            >
+              <span className="text-chord flex size-9 shrink-0 flex-col items-center justify-center rounded-lg bg-amber-100/70 leading-none dark:bg-amber-500/10">
+                <span className="text-[10px] font-semibold">
+                  {date.toLocaleDateString(undefined, { month: "short" })}
+                </span>
+                <span className="text-sm font-bold">{date.getDate()}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{setlist.name}</span>
+                <span className="block truncate text-xs text-stone-500 dark:text-stone-400">
+                  {added === setlist.id
+                    ? "Added"
+                    : already
+                      ? "Already in it; adds it again"
+                      : gigWhen(setlist.gig_date)}
+                </span>
+              </span>
+              {added === setlist.id && <Check className="size-5 text-amber-600" aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+      {add.error && (
+        <p className="px-2 py-1 text-sm text-red-600 dark:text-red-400">{add.error.message}</p>
+      )}
+    </div>
+  );
+}
+
+function Item({
+  icon: Icon,
+  to,
+  onClick,
+  danger = false,
+  children,
+}: {
+  icon: LucideIcon;
+  to?: string;
+  onClick?: () => void;
+  danger?: boolean;
+  children: string;
+}) {
+  const className = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${
+    danger ? "text-red-600 dark:text-red-400" : ""
+  }`;
+  const icon = <Icon className={`size-4 ${danger ? "" : "text-stone-500"}`} aria-hidden />;
+  return to ? (
+    <Link to={to} role="menuitem" className={className}>
+      {icon}
+      {children}
+    </Link>
+  ) : (
+    <button type="button" role="menuitem" onClick={onClick} className={className}>
+      {icon}
+      {children}
+    </button>
+  );
+}
