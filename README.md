@@ -27,6 +27,17 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
    an account.
 5. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
 
+## Deploying
+
+Vercel builds every push to `main` (framework preset Vite, output `dist`). Set
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel project, and add
+the Vercel address (followed by `/**`) to Supabase's redirect URLs. `vercel.json`
+sends every path to the single-page app.
+
+The app is a PWA: on the tablet, open it in the browser and add it to the home screen
+to run it full screen. The service worker caches the app itself, and songs already
+opened stay readable offline.
+
 ## Development
 
 ```sh
