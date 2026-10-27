@@ -2,7 +2,7 @@
 // before the syllable they're played on, e.g. "[G]Take me down to the [D]paradise".
 // https://www.chordpro.org/chordpro/
 
-import { isChord, transposeChord } from "./chords";
+import { isChord, parseChord, transposeChord } from "./chords";
 
 export interface Segment {
   /** The chord played at the start of this segment, if any. */
@@ -115,6 +115,18 @@ export function songChords(song: ParsedSong): string[] {
     for (const { chord } of line.segments) if (chord && isChord(chord)) seen.add(chord);
   }
   return [...seen];
+}
+
+/**
+ * A guess at the key: songs usually start on their home chord, so it's the first
+ * chord's root, minor if that chord is minor.
+ */
+export function guessKey(song: ParsedSong): string {
+  const first = songChords(song)[0];
+  const chord = first ? parseChord(first) : null;
+  if (!chord) return "";
+  const minor = /^(m(?!aj)|min|-)/.test(chord.quality);
+  return chord.root + (minor ? "m" : "");
 }
 
 export function transposeSong(song: ParsedSong, semitones: number): ParsedSong {

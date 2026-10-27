@@ -43,7 +43,10 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
 - `supabase/migrations/`: tables and row-level security; `supabase/tests/` checks the policies
 - `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session
-- `src/pages/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
+- `src/lib/songs.ts`: song queries and mutations (React Query); the library is cached
+  in the browser so loaded songs open offline
+- `src/pages/`: home (song list and search), song page, song editor, login
+- `src/components/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
 - `src/components/SongSheet.tsx`: lyrics with chords above, wrapping between words
 - `src/components/ChordDiagram.tsx`: SVG chord box
 - `src/hooks/`: auto-scroll, screen wake lock, theme and stored preferences

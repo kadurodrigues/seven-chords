@@ -1,13 +1,8 @@
-// Mirrors supabase/migrations. Keep in step when the schema changes.
+// Types for supabase/migrations, in the shape `supabase gen types typescript` emits.
+// Keep in step when the schema changes. These are `type` aliases, not interfaces:
+// supabase-js only accepts row types that are assignable to a plain record.
 
-type Table<Row, Insert> = {
-  Row: Row;
-  Insert: Insert;
-  Update: Partial<Insert>;
-  Relationships: [];
-};
-
-export interface SongRow {
+export type SongRow = {
   id: string;
   user_id: string;
   title: string;
@@ -18,38 +13,51 @@ export interface SongRow {
   content: string;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface SetlistRow {
+export type SetlistRow = {
   id: string;
   user_id: string;
   name: string;
   gig_date: string;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface SetlistSongRow {
+export type SetlistSongRow = {
   id: string;
   setlist_id: string;
   song_id: string;
   user_id: string;
   position: number;
   created_at: string;
-}
+};
 
 type Generated = "id" | "user_id" | "created_at" | "updated_at";
 
-export interface Database {
+/** Required columns as in Row; columns with database defaults are optional. */
+type Insert<Row, Defaults extends keyof Row> = Omit<Row, Generated | Defaults> &
+  Partial<Pick<Row, Generated & keyof Row>> &
+  Partial<Pick<Row, Defaults>>;
+
+type Table<Row, Defaults extends keyof Row = never> = {
+  Row: Row;
+  Insert: Insert<Row, Defaults>;
+  Update: Partial<Row>;
+  Relationships: [];
+};
+
+export type Database = {
+  __InternalSupabase: { PostgrestVersion: "13" };
   public: {
     Tables: {
-      songs: Table<SongRow, Omit<SongRow, Generated> & { id?: string }>;
-      setlists: Table<SetlistRow, Omit<SetlistRow, Generated> & { id?: string }>;
-      setlist_songs: Table<SetlistSongRow, Omit<SetlistSongRow, Generated> & { id?: string }>;
+      songs: Table<SongRow, "artist" | "key" | "capo" | "transpose" | "content">;
+      setlists: Table<SetlistRow>;
+      setlist_songs: Table<SetlistSongRow>;
     };
-    Views: Record<never, never>;
-    Functions: Record<never, never>;
-    Enums: Record<never, never>;
-    CompositeTypes: Record<never, never>;
+    Views: { [_ in never]: never };
+    Functions: { [_ in never]: never };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
   };
-}
+};

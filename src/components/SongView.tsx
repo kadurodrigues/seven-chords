@@ -19,20 +19,28 @@ import { useTheme } from "@/hooks/useTheme";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
-
-export interface Song {
-  id: string;
-  title: string;
-  artist: string;
-  key: string;
-  capo: number;
-  content: string;
-}
+import type { SongRow } from "@/lib/database.types";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
-export function SongView({ song }: { song: Song }) {
-  const [transpose, setTranspose] = useState(0);
+interface SongViewProps {
+  song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "content">;
+  /** Semitones to shift every chord by, kept between -11 and 11. */
+  transpose: number;
+  onTransposeChange: (transpose: number) => void;
+  /** Shown before the title, e.g. a back link. */
+  leading?: ReactNode;
+  /** Shown after the title, e.g. an edit link. */
+  actions?: ReactNode;
+}
+
+/** Twelve semitones up or down is the same key, so wrap rather than grow. */
+function wrapTranspose(value: number): number {
+  return value > 11 ? value - 12 : value < -11 ? value + 12 : value;
+}
+
+export function SongView({ song, transpose, onTransposeChange, leading, actions }: SongViewProps) {
+  const setTranspose = (next: number) => onTransposeChange(wrapTranspose(next));
   const [fontStep, setFontStep] = useStoredState("fontStep", 3);
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
@@ -56,13 +64,17 @@ export function SongView({ song }: { song: Song }) {
 
   return (
     <div className="pb-24">
-      <header className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3">
-        <h1 className="text-2xl font-bold">{song.title}</h1>
-        <p className="text-stone-500 dark:text-stone-400">
-          {song.artist}
-          {key && <span className="ml-3">Key {key}</span>}
-          {song.capo > 0 && <span className="ml-3">Capo {song.capo}</span>}
-        </p>
+      <header className="flex items-start gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3">
+        {leading}
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold">{song.title}</h1>
+          <p className="text-stone-500 dark:text-stone-400">
+            {song.artist}
+            {key && <span className="ml-3">Key {key}</span>}
+            {song.capo > 0 && <span className="ml-3">Capo {song.capo}</span>}
+          </p>
+        </div>
+        {actions}
       </header>
 
       <div className="flex items-start">
@@ -87,7 +99,7 @@ export function SongView({ song }: { song: Song }) {
           <IconButton
             icon={Minus}
             label="Transpose down"
-            onClick={() => setTranspose((t) => t - 1)}
+            onClick={() => setTranspose(transpose - 1)}
           />
           <button
             className="min-w-14 rounded-md py-1 text-center font-semibold tabular-nums"
@@ -96,7 +108,11 @@ export function SongView({ song }: { song: Song }) {
           >
             {transpose === 0 ? "0" : transpose > 0 ? `+${transpose}` : transpose}
           </button>
-          <IconButton icon={Plus} label="Transpose up" onClick={() => setTranspose((t) => t + 1)} />
+          <IconButton
+            icon={Plus}
+            label="Transpose up"
+            onClick={() => setTranspose(transpose + 1)}
+          />
         </Group>
 
         <Group label="Text size">

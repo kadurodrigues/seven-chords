@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChordPro, songChords, transposeSong } from "./chordpro";
+import { guessKey, parseChordPro, songChords, transposeSong } from "./chordpro";
 
 describe("parseChordPro", () => {
   it("reads metadata, sections, lyrics, chord rows and tabs", () => {
@@ -59,5 +59,17 @@ describe("transposeSong", () => {
         { annotation: "x2", text: "" },
       ],
     });
+  });
+});
+
+describe("guessKey", () => {
+  it.each([
+    ["[G]a [D]b", "G"],
+    ["{c: Intro}\n[F#m7]a [E]b", "F#m"],
+    ["[Cmaj7]a", "C"],
+    ["[Bbm(add9)]a", "Bbm"],
+    ["no chords", ""],
+  ])("guesses %j as %j", (content, key) => {
+    expect(guessKey(parseChordPro(content))).toBe(key);
   });
 });
