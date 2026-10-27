@@ -94,7 +94,7 @@ export function SongView({ song, transpose, onTransposeChange, leading, actions 
         )}
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-stone-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-stone-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
         <Group label="Transpose">
           <IconButton
             icon={Minus}

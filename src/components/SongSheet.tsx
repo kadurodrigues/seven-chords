@@ -1,6 +1,8 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 import type { ParsedSong, Segment } from "@/lib/chordpro";
+
+import { ChordPopover, type ChordAnchor } from "./ChordPopover";
 
 interface Chunk extends Segment {
   key: number;
@@ -26,7 +28,16 @@ function toChunks(segments: Segment[]): Chunk[] {
 }
 
 function ChordLabel({ chord, annotation }: Pick<Segment, "chord" | "annotation">) {
-  if (chord) return <span className="text-chord font-bold">{chord}</span>;
+  if (chord)
+    return (
+      <button
+        type="button"
+        data-chord-name={chord}
+        className="text-chord cursor-pointer rounded font-bold hover:underline"
+      >
+        {chord}
+      </button>
+    );
   if (annotation) return <span className="text-stone-400 dark:text-stone-500">{annotation}</span>;
   return null;
 }
@@ -84,10 +95,52 @@ function useChordSpacing(song: ParsedSong) {
   return ref;
 }
 
+/**
+ * Shows a chord's diagram next to its name: hovering with a mouse previews it, and
+ * a click or tap pins it until it's dismissed. One set of handlers on the sheet
+ * serves every chord name in it.
+ */
+function useChordPopover() {
+  const [anchor, setAnchor] = useState<ChordAnchor | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+
+  const chordAt = (event: { target: EventTarget }) =>
+    (event.target as Element).closest<HTMLElement>("[data-chord-name]");
+
+  const handlers = {
+    onPointerOver: (event: PointerEvent) => {
+      const label = chordAt(event);
+      if (event.pointerType !== "mouse" || !label) return;
+      setAnchor((current) =>
+        current?.pinned
+          ? current
+          : { chord: label.dataset.chordName!, element: label, pinned: false },
+      );
+    },
+    onPointerOut: (event: PointerEvent) => {
+      if (event.pointerType !== "mouse" || !chordAt(event)) return;
+      setAnchor((current) => (current?.pinned ? current : null));
+    },
+    onClick: (event: { target: EventTarget }) => {
+      const label = chordAt(event);
+      if (!label) return;
+      const chord = label.dataset.chordName!;
+      setAnchor((current) =>
+        current?.pinned && current.chord === chord ? null : { chord, element: label, pinned: true },
+      );
+    },
+  };
+
+  const popover = anchor && <ChordPopover anchor={anchor} onClose={close} />;
+  return { handlers, popover };
+}
+
 export function SongSheet({ song }: { song: ParsedSong }) {
   const ref = useChordSpacing(song);
+  const { handlers, popover } = useChordPopover();
   return (
-    <div ref={ref} className="leading-snug">
+    <div ref={ref} className="leading-snug" {...handlers}>
+      {popover}
       {song.lines.map((line, index) => {
         switch (line.type) {
           case "empty":
@@ -137,7 +190,7 @@ export function SongSheet({ song }: { song: ParsedSong }) {
                   // over it so it can overhang the following words.
                   <span key={chunk.key} className="relative inline-block pt-[1.3em] whitespace-pre">
                     {(chunk.chord || chunk.annotation) && (
-                      <span data-chord className="absolute top-0 left-0 whitespace-nowrap">
+                      <span data-chord className="absolute top-0 left-0 z-10 whitespace-nowrap">
                         <ChordLabel chord={chunk.chord} annotation={chunk.annotation} />
                       </span>
                     )}
