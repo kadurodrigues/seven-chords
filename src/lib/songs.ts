@@ -62,17 +62,20 @@ export function useDeleteSong() {
   });
 }
 
-/** Remembers how far a song is transposed. Updates the cache at once and saves behind. */
-export function useSaveTranspose() {
+/** How a song is played, as chosen on the song screen rather than in the editor. */
+export type PlaySettings = Partial<Pick<Song, "transpose" | "capo">>;
+
+/** Remembers a song's key and capo. Updates the cache at once and saves behind. */
+export function useSavePlaySettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, transpose }: { id: string; transpose: number }) => {
-      const { error } = await supabase.from("songs").update({ transpose }).eq("id", id);
+    mutationFn: async ({ id, settings }: { id: string; settings: PlaySettings }) => {
+      const { error } = await supabase.from("songs").update(settings).eq("id", id);
       if (error) throw error;
     },
-    onMutate: ({ id, transpose }) => {
+    onMutate: ({ id, settings }) => {
       queryClient.setQueryData<Song[]>(songsKey, (songs = []) =>
-        songs.map((s) => (s.id === id ? { ...s, transpose } : s)),
+        songs.map((s) => (s.id === id ? { ...s, ...settings } : s)),
       );
     },
   });

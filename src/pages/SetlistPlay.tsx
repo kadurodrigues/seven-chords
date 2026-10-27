@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
 import { useSetlist } from "@/lib/setlists";
-import { useSaveTranspose, useSongs } from "@/lib/songs";
+import { useSavePlaySettings, useSongs } from "@/lib/songs";
 
 /** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
 export function SetlistPlay() {
@@ -13,7 +13,7 @@ export function SetlistPlay() {
   const navigate = useNavigate();
   const { setlist, entries, isPending } = useSetlist(id);
   const songs = useSongs();
-  const saveTranspose = useSaveTranspose();
+  const savePlaySettings = useSavePlaySettings();
 
   const index = Number(number) - 1;
   const entry = entries[index];
@@ -46,8 +46,8 @@ export function SetlistPlay() {
     <SongView
       key={entry.id}
       song={song}
-      transpose={song.transpose}
-      onTransposeChange={(transpose) => saveTranspose.mutate({ id: song.id, transpose })}
+      // The cache updates at once, so the view follows taps without waiting for the save.
+      onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
       onNext={onNext}
       onPrevious={onPrevious}
       leading={

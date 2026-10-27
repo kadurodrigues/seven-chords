@@ -52,14 +52,28 @@ export function transposeNote(note: string, semitones: number): string {
   return COMMON[target];
 }
 
+/**
+ * The bass note follows the root's spelling, so a chord never mixes sharps and
+ * flats: F#9/A#, not F#9/Bb.
+ */
+function transposeBass(bass: string, root: string, semitones: number): string {
+  const index = noteIndex(bass);
+  if (index < 0) return bass;
+  const target = (((index + semitones) % 12) + 12) % 12;
+  if (root.endsWith("#")) return SHARPS[target];
+  if (root.endsWith("b")) return FLATS[target];
+  return transposeNote(bass, semitones);
+}
+
 /** Transposes a chord symbol; anything that isn't a chord is returned unchanged. */
 export function transposeChord(symbol: string, semitones: number): string {
   const chord = parseChord(symbol);
   if (!chord || semitones % 12 === 0) return symbol;
+  const root = transposeNote(chord.root, semitones);
   return formatChord({
-    root: transposeNote(chord.root, semitones),
+    root,
     quality: chord.quality,
-    bass: chord.bass && transposeNote(chord.bass, semitones),
+    bass: chord.bass && transposeBass(chord.bass, root, semitones),
   });
 }
 

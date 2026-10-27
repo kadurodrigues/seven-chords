@@ -3,12 +3,12 @@ import { Link, useParams } from "react-router";
 
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
-import { useSaveTranspose, useSong } from "@/lib/songs";
+import { useSavePlaySettings, useSong } from "@/lib/songs";
 
 export function SongPage() {
   const { id } = useParams();
   const { data: song, isPending } = useSong(id);
-  const saveTranspose = useSaveTranspose();
+  const savePlaySettings = useSavePlaySettings();
 
   if (!song) return <NotFound loading={isPending} />;
 
@@ -16,8 +16,7 @@ export function SongPage() {
     <SongView
       song={song}
       // The cache updates at once, so the view follows taps without waiting for the save.
-      transpose={song.transpose}
-      onTransposeChange={(transpose) => saveTranspose.mutate({ id: song.id, transpose })}
+      onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
       leading={
         <Link to="/" className={`${iconButton} -ml-3`} aria-label="All songs" title="All songs">
           <ChevronLeft className="size-6" aria-hidden />

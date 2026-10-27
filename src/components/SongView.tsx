@@ -7,17 +7,19 @@ import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
 import { useStoredState } from "@/hooks/useStoredState";
 import { useTheme } from "@/hooks/useTheme";
 import { useWakeLock } from "@/hooks/useWakeLock";
-import { parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
+import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
+import { Popover } from "@/components/Popover";
+import { guessKey, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
 import type { SongRow } from "@/lib/database.types";
+import type { PlaySettings } from "@/lib/songs";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
 interface SongViewProps {
-  song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "content">;
-  /** Semitones to shift every chord by, kept between -11 and 11. */
-  transpose: number;
-  onTransposeChange: (transpose: number) => void;
+  song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content">;
+  /** Saves a new key (transpose) or capo for the song. */
+  onPlaySettingsChange: (settings: PlaySettings) => void;
   /** Shown before the title, e.g. a back link. */
   leading?: ReactNode;
   /** Shown after the title, e.g. an edit link. */
@@ -37,15 +39,19 @@ function wrapTranspose(value: number): number {
 
 export function SongView({
   song,
-  transpose,
-  onTransposeChange,
+  onPlaySettingsChange,
   leading,
   actions,
   footer,
   onNext,
   onPrevious,
 }: SongViewProps) {
-  const setTranspose = (next: number) => onTransposeChange(wrapTranspose(next));
+  const { transpose, capo } = song;
+  const setTranspose = (next: number) => onPlaySettingsChange({ transpose: wrapTranspose(next) });
+  const [picker, setPicker] = useState<{ kind: "key" | "capo"; anchor: HTMLElement } | null>(null);
+  const closePicker = useCallback(() => setPicker(null), []);
+  const openPicker = (kind: "key" | "capo", anchor: HTMLElement) =>
+    setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
   const [fontStep, setFontStep] = useStoredState("fontStep", 3);
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
@@ -60,12 +66,16 @@ export function SongView({
   );
   usePedalKeys(() => setPlaying((p) => !p), onNext, onPrevious);
 
+  const written = useMemo(() => parseChordPro(song.content), [song.content]);
+  // With a capo on, chords show the shapes to play: the capo raises them back up.
   const parsed = useMemo(
-    () => transposeSong(parseChordPro(song.content), transpose),
-    [song.content, transpose],
+    () => transposeSong(written, transpose - capo),
+    [written, transpose, capo],
   );
   const chords = useMemo(() => songChords(parsed), [parsed]);
-  const key = song.key && transposeChord(song.key, transpose);
+  const originalKey = song.key || guessKey(written);
+  // The key the song sounds in, whatever the capo.
+  const key = originalKey && transposeChord(originalKey, transpose);
 
   return (
     <div className="pb-28">
@@ -73,16 +83,21 @@ export function SongView({
         {leading}
         <div className="min-w-0 flex-1 pt-1">
           <h1 className="text-3xl leading-tight font-bold">{song.title}</h1>
-          {(song.artist || song.capo > 0) && (
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-500 dark:text-stone-400">
-              {song.artist}
-              {song.capo > 0 && (
-                <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                  Capo {song.capo}
-                </span>
-              )}
-            </p>
-          )}
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-500 dark:text-stone-400">
+            {song.artist}
+            <button
+              type="button"
+              onClick={(e) => openPicker("capo", e.currentTarget)}
+              aria-expanded={picker?.kind === "capo"}
+              className={`rounded-full px-2.5 py-0.5 text-sm font-semibold transition-colors ${
+                capo > 0
+                  ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+                  : "border border-dashed border-stone-300 text-stone-500 hover:border-amber-500 hover:text-amber-700 dark:border-stone-600 dark:text-stone-400 dark:hover:text-amber-300"
+              }`}
+            >
+              {capo > 0 ? `Capo ${capo}` : "Add capo"}
+            </button>
+          </p>
         </div>
         {actions}
       </header>
@@ -120,13 +135,17 @@ export function SongView({
               label="Transpose down"
               onClick={() => setTranspose(transpose - 1)}
             />
-            {/* Shows the key being played, which is what a musician transposes to. */}
+            {/* Shows the key being played; tapping it opens the key picker. */}
             <button
               type="button"
-              onClick={() => setTranspose(0)}
-              disabled={transpose === 0}
-              className="flex min-w-24 items-baseline justify-center gap-1.5 px-1 font-semibold whitespace-nowrap"
-              title={transpose === 0 ? "Original key" : "Back to the original key"}
+              onClick={(e) => openPicker("key", e.currentTarget)}
+              aria-expanded={picker?.kind === "key"}
+              aria-label={key ? `Key ${key}, change key` : "Change key"}
+              className={`flex h-10 min-w-24 items-baseline justify-center gap-1.5 rounded-full px-2 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
+                picker?.kind === "key"
+                  ? "bg-stone-200 dark:bg-stone-800"
+                  : "hover:bg-stone-200 dark:hover:bg-stone-800"
+              }`}
             >
               {key ? (
                 <>
@@ -202,6 +221,25 @@ export function SongView({
           </Pill>
         </div>
       </nav>
+
+      {picker?.kind === "key" && (
+        <Popover anchor={picker.anchor} placement="above" label="Change key" onClose={closePicker}>
+          <KeyPicker
+            originalKey={originalKey}
+            transpose={transpose}
+            onChange={(next) => onPlaySettingsChange({ transpose: next })}
+          />
+        </Popover>
+      )}
+      {picker?.kind === "capo" && (
+        <Popover anchor={picker.anchor} placement="below" label="Capo" onClose={closePicker}>
+          <CapoPicker
+            capo={capo}
+            soundingKey={key}
+            onChange={(next) => onPlaySettingsChange({ capo: next })}
+          />
+        </Popover>
+      )}
     </div>
   );
 }

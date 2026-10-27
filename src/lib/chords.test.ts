@@ -64,6 +64,13 @@ describe("transposeChord", () => {
     expect(transposeChord("E", 2)).toBe("F#");
   });
 
+  it("spells the bass note like the root", () => {
+    expect(transposeChord("G9/B", -1)).toBe("F#9/A#");
+    expect(transposeChord("D4/A", -1)).toBe("C#4/G#");
+    expect(transposeChord("Em7(11)/B", -1)).toBe("Ebm7(11)/Bb");
+    expect(transposeChord("C/E", 2)).toBe("D/F#");
+  });
+
   it("leaves non-chords alone", () => {
     expect(transposeChord("(2x)", 3)).toBe("(2x)");
   });
