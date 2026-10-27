@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+
 import type { ParsedSong, Segment } from "@/lib/chordpro";
 
 interface Chunk extends Segment {
@@ -29,9 +31,63 @@ function ChordLabel({ chord, annotation }: Pick<Segment, "chord" | "annotation">
   return null;
 }
 
+/**
+ * Chord names hang over the words after them instead of pushing them apart, so a
+ * long "Em7(11)/B" doesn't open a gap in the lyric. Where two chords on the same
+ * row would touch, the second one's word is moved right just enough. This needs
+ * real text widths, so it runs after layout and again whenever the sheet resizes
+ * (a new text size or screen width).
+ */
+function useChordSpacing(song: ParsedSong) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const sheet = ref.current;
+    if (!sheet) return;
+
+    const space = () => {
+      const labels = [...sheet.querySelectorAll<HTMLElement>("[data-chord]")];
+      for (const label of labels) label.parentElement!.style.marginLeft = "";
+      const gap = parseFloat(getComputedStyle(sheet).fontSize) * 0.5;
+
+      let previous: { right: number; top: number; line: Element | null } | null = null;
+      for (const label of labels) {
+        const chunk = label.parentElement!;
+        const line = chunk.parentElement;
+        let rect = label.getBoundingClientRect();
+        const sameRow = previous && previous.line === line && Math.abs(rect.top - previous.top) < 1;
+        if (previous && sameRow && rect.left < previous.right + gap) {
+          chunk.style.marginLeft = `${previous.right + gap - rect.left}px`;
+          const moved = label.getBoundingClientRect();
+          // Pushed onto the next row, where nothing collides: no gap needed after all.
+          if (Math.abs(moved.top - rect.top) >= 1) chunk.style.marginLeft = "";
+          rect = label.getBoundingClientRect();
+        }
+        previous = { right: rect.right, top: rect.top, line };
+      }
+    };
+
+    space();
+    let width = sheet.clientWidth;
+    let fontSize = getComputedStyle(sheet).fontSize;
+    const observer = new ResizeObserver(() => {
+      const nextFont = getComputedStyle(sheet).fontSize;
+      if (sheet.clientWidth === width && nextFont === fontSize) return;
+      width = sheet.clientWidth;
+      fontSize = nextFont;
+      space();
+    });
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [song]);
+
+  return ref;
+}
+
 export function SongSheet({ song }: { song: ParsedSong }) {
+  const ref = useChordSpacing(song);
   return (
-    <div className="leading-snug">
+    <div ref={ref} className="leading-snug">
       {song.lines.map((line, index) => {
         switch (line.type) {
           case "empty":
@@ -77,13 +133,15 @@ export function SongSheet({ song }: { song: ParsedSong }) {
             return (
               <div key={index} className="mt-[0.15em] flex flex-wrap items-end">
                 {toChunks(line.segments).map((chunk) => (
-                  <span key={chunk.key} className="inline-flex flex-col">
-                    {/* Padding keeps a chord over a short syllable from touching the next chord. */}
-                    <span className={chunk.chord || chunk.annotation ? "pr-[0.4em]" : undefined}>
-                      <ChordLabel chord={chunk.chord} annotation={chunk.annotation} />
-                      {"​"}
-                    </span>
-                    <span className="whitespace-pre">{chunk.text}</span>
+                  // The top padding is the chord row; the chord itself is positioned
+                  // over it so it can overhang the following words.
+                  <span key={chunk.key} className="relative inline-block pt-[1.3em] whitespace-pre">
+                    {(chunk.chord || chunk.annotation) && (
+                      <span data-chord className="absolute top-0 left-0 whitespace-nowrap">
+                        <ChordLabel chord={chunk.chord} annotation={chunk.annotation} />
+                      </span>
+                    )}
+                    {chunk.text}
                   </span>
                 ))}
               </div>

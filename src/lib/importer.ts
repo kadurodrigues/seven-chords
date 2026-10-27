@@ -7,12 +7,14 @@ import { isChord } from "./chords";
 import { looksLikeChordPro } from "./chordpro";
 
 // Bar lines, repeat marks and the like that can share a line with chords.
-const CHORD_LINE_NOISE = /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\.?\)|\.+)$/i;
+const CHORD_LINE_NOISE = /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\.?\)|\.+|\(|\))$/i;
 // "e|---3---|", but not a bar-line chord row like "G | D | Em |".
 const TAB_LINE = /^\s*[a-gA-G][#b]?\s*\|(?=.*--)[-|\d\s\w/\\~()^.*]*$/;
 const SECTION_LABEL = /^\s*\[([^\]]+)\]\s*(.*)$/;
 const DIRECTIVE = /^\s*\{.*\}\s*$/;
 const INLINE_CHORD = /\[([^\]\n]+)\]/g;
+// Cifra Club pages long tabs as "Parte 1 de 4"; the pager text comes along with a copy.
+const TAB_PAGER = /^\s*Parte \d+ de \d+\s*$/i;
 
 interface Token {
   text: string;
@@ -28,7 +30,11 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
   const text = pasted
     .replace(/\r\n?/g, "\n")
     .replace(/\t/g, "    ")
-    .replace(/ /g, " ")
+    // Web pages carry invisible characters that stop "G9" reading as a chord:
+    // Cifra Club starts every line with a zero-width space.
+    .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "")
+    // Non-breaking and other typographic spaces.
+    .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ")
     // Ultimate Guitar's raw markup, in case it comes along with the paste.
     .replace(/\[\/?(ch|tab)\]/g, "");
   if (!force && looksLikeChordPro(text)) return text.trim();
@@ -39,6 +45,7 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
 
   for (let i = 0; i < input.length; i++) {
     let line = input[i];
+    if (TAB_PAGER.test(line)) continue;
 
     // Already ChordPro: directives, tab blocks and lines with inline chords.
     if (DIRECTIVE.test(line)) {

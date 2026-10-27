@@ -152,3 +152,25 @@ describe("convertToChordPro with force", () => {
     expect(convertToChordPro(done, { force: true })).toBe(done);
   });
 });
+
+describe("convertToChordPro with text copied from Cifra Club", () => {
+  const ZWSP = "​";
+
+  it("ignores the zero-width space that starts every copied line", () => {
+    const pasted = [`${ZWSP}G9          C6(9)`, `${ZWSP}Walking down the road`].join("\n");
+    expect(convertToChordPro(pasted)).toBe("[G9]Walking down [C6(9)]the road");
+  });
+
+  it("treats non-breaking spaces as spaces", () => {
+    expect(convertToChordPro("G9    D4\nHello there")).toBe("[G9]Hello [D4]there");
+  });
+
+  it("drops the tab pager text", () => {
+    const pasted = ["Parte 1 de 4", "e|---0---|", "B|---1---|"].join("\n");
+    expect(convertToChordPro(pasted)).toBe("{start_of_tab}\ne|---0---|\nB|---1---|\n{end_of_tab}");
+  });
+
+  it("reads chord rows wrapped in parentheses", () => {
+    expect(convertToChordPro("( G9  C6(9)  G9/B )")).toBe("[*(] [G9] [C6(9)] [G9/B] [*)]");
+  });
+});
