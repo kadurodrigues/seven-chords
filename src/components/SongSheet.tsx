@@ -152,7 +152,7 @@ export function SongSheet({ song }: { song: ParsedSong }) {
             return (
               <div
                 key={index}
-                className="mt-[0.9em] mb-[0.35em] border-l-[3px] border-amber-500 pl-2.5 text-[0.8em] leading-tight font-semibold text-stone-500 first:mt-0 dark:text-stone-400"
+                className="mt-[1.6em] mb-[0.5em] border-l-[3px] border-amber-500 pl-2.5 text-[0.8em] leading-tight font-semibold text-stone-500 first:mt-0 dark:text-stone-400"
               >
                 {line.label}
               </div>
