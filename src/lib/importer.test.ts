@@ -113,3 +113,42 @@ Then some words`);
     ]);
   });
 });
+
+describe("convertToChordPro with Brazilian slash extensions", () => {
+  it("treats A7/9 and D4/7 as chords, not bass notes", () => {
+    const pasted = "A7/9           D4/7\nOlha que coisa mais linda";
+    expect(convertToChordPro(pasted)).toBe("[A7/9]Olha que coisa [D4/7]mais linda");
+  });
+});
+
+describe("convertToChordPro with force", () => {
+  it("converts the remaining chord lines and keeps lines that are already ChordPro", () => {
+    const mixed = [
+      "{comment: Verse}",
+      "[G]Take me down to the [D]paradise city",
+      "[Em]Where the grass is [C]green",
+      "Am            F",
+      "And the girls are pretty",
+      "{start_of_tab}",
+      "e|--0--|",
+      "{end_of_tab}",
+    ].join("\n");
+    expect(convertToChordPro(mixed)).toBe(mixed);
+    expect(convertToChordPro(mixed, { force: true })).toBe(
+      [
+        "{comment: Verse}",
+        "[G]Take me down to the [D]paradise city",
+        "[Em]Where the grass is [C]green",
+        "[Am]And the girls [F]are pretty",
+        "{start_of_tab}",
+        "e|--0--|",
+        "{end_of_tab}",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves fully converted text unchanged", () => {
+    const done = "[G]Take me down\n[*x2] [Am]";
+    expect(convertToChordPro(done, { force: true })).toBe(done);
+  });
+});

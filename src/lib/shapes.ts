@@ -40,6 +40,8 @@ const SUFFIXES: Record<string, string> = {
   Δ: "maj7",
   Δ7: "maj7",
   "7M9": "maj9",
+  "74": "7sus4",
+  "47": "7sus4",
   M9: "maj9",
   m7M: "mmaj7",
   mM7: "mmaj7",
@@ -102,9 +104,10 @@ export function findShape(symbol: string): ChordShape | null {
 }
 
 function normaliseQuality(quality: string): string {
-  // "Am7(9)", "C7(b9)", "Dm(add9)": parentheses and commas only group extensions.
+  // "Am7(9)", "C7(b9)", "Dm(add9)", "A7/9": parentheses, commas and a slash before a
+  // number only group extensions.
   const flat = quality
-    .replace(/[(),]/g, "")
+    .replace(/[(),]|\/(?=[#b+-]?\d)/g, "")
     .replace(/^min/, "m")
     .replace(/^-(?=\d|$)/, "m");
   return SUFFIXES[flat] ?? flat;

@@ -15,8 +15,10 @@ const COMMON = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 
 const NOTE = "[A-G](?:#|b)?";
 // Qualities are built from these pieces only, so lyric words that start with a
-// note letter ("And", "Be", "Day") are not mistaken for chords.
-const QUALITY_PIECE = "maj|min|dim|aug|sus|add|alt|no|omit|M|m|°|º|ø|Δ|\\+|-|#|b|\\d|\\(|\\)|,";
+// note letter ("And", "Be", "Day") are not mistaken for chords. A slash followed by
+// a number is Brazilian notation for an extension ("A7/9", "D4/7"), not a bass note.
+const QUALITY_PIECE =
+  "maj|min|dim|aug|sus|add|alt|no|omit|M|m|°|º|ø|Δ|\\+|-|#|b|\\d|\\(|\\)|,|/(?=[#b+-]?\\d)";
 const CHORD_RE = new RegExp(`^(${NOTE})((?:${QUALITY_PIECE})*)(?:/(${NOTE}))?$`);
 
 export function parseChord(symbol: string): Chord | null {

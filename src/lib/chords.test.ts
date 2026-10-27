@@ -33,6 +33,10 @@ describe("parseChord", () => {
   it("splits root, quality and bass", () => {
     expect(parseChord("F#m7/C#")).toEqual({ root: "F#", quality: "m7", bass: "C#" });
   });
+
+  it("reads a slash before a number as an extension, not a bass note", () => {
+    expect(parseChord("A7/9")).toEqual({ root: "A", quality: "7/9", bass: undefined });
+  });
 });
 
 describe("transposeChord", () => {

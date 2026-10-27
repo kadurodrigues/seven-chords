@@ -24,6 +24,10 @@ describe("findShape", () => {
     ["Dsus", "Dsus4"],
     ["C(add9)", "Cadd9"],
     ["A5", "A"],
+    ["A7/9", "A9"],
+    ["E7/4", "E7sus4"],
+    ["F7M/9", "Fmaj9"],
+    ["Am7/11", "Am11"],
   ])("reads %s as %s", (written, standard) => {
     expect(findShape(written)).not.toBeNull();
     expect(findShape(written)).toEqual(findShape(standard));

@@ -11,26 +11,46 @@ const CHORD_LINE_NOISE = /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\
 // "e|---3---|", but not a bar-line chord row like "G | D | Em |".
 const TAB_LINE = /^\s*[a-gA-G][#b]?\s*\|(?=.*--)[-|\d\s\w/\\~()^.*]*$/;
 const SECTION_LABEL = /^\s*\[([^\]]+)\]\s*(.*)$/;
+const DIRECTIVE = /^\s*\{.*\}\s*$/;
+const INLINE_CHORD = /\[([^\]\n]+)\]/g;
 
 interface Token {
   text: string;
   column: number;
 }
 
-export function convertToChordPro(pasted: string): string {
+/**
+ * Converts chords-above-lyrics text to ChordPro. Text that is already ChordPro is
+ * returned as is, unless `force` is set: then the lines that still need converting
+ * are converted and the lines already in ChordPro are kept.
+ */
+export function convertToChordPro(pasted: string, { force = false } = {}): string {
   const text = pasted
     .replace(/\r\n?/g, "\n")
     .replace(/\t/g, "    ")
     .replace(/ /g, " ")
     // Ultimate Guitar's raw markup, in case it comes along with the paste.
     .replace(/\[\/?(ch|tab)\]/g, "");
-  if (looksLikeChordPro(text)) return text.trim();
+  if (!force && looksLikeChordPro(text)) return text.trim();
 
   const input = text.split("\n").map((line) => line.trimEnd());
   const output: string[] = [];
+  let inTab = false;
 
   for (let i = 0; i < input.length; i++) {
     let line = input[i];
+
+    // Already ChordPro: directives, tab blocks and lines with inline chords.
+    if (DIRECTIVE.test(line)) {
+      if (/\{\s*(start_of_tab|sot)\b/.test(line)) inTab = true;
+      if (/\{\s*(end_of_tab|eot)\b/.test(line)) inTab = false;
+      output.push(line);
+      continue;
+    }
+    if (inTab || hasInlineChords(line)) {
+      output.push(line);
+      continue;
+    }
 
     if (TAB_LINE.test(line)) {
       const block: string[] = [];
@@ -67,6 +87,10 @@ export function convertToChordPro(pasted: string): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function hasInlineChords(line: string): boolean {
+  return [...line.matchAll(INLINE_CHORD)].some((m) => m[1].startsWith("*") || isChord(m[1]));
 }
 
 /** The line's tokens if it is made of chords (plus bar lines etc.), otherwise null. */

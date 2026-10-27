@@ -11,7 +11,7 @@ import {
   primaryButton,
   secondaryButton,
 } from "@/components/ui";
-import { guessKey, looksLikeChordPro, parseChordPro } from "@/lib/chordpro";
+import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
 
@@ -46,6 +46,8 @@ function SongForm({ song }: { song?: Song }) {
     : EMPTY;
   const [fields, setFields] = useState(initial);
   const [preview, setPreview] = useState(false);
+  /** What the last Convert did, until the text changes. */
+  const [notice, setNotice] = useState<string | null>(null);
 
   const parsed = useMemo(() => parseChordPro(fields.content), [fields.content]);
   const keyGuess = guessKey(parsed);
@@ -66,7 +68,19 @@ function SongForm({ song }: { song?: Song }) {
     set("content", value.slice(0, selectionStart) + converted + value.slice(selectionEnd));
   };
 
-  const convertAll = () => set("content", convertToChordPro(fields.content));
+  const convertAll = () => {
+    const converted = convertToChordPro(fields.content, { force: true });
+    if (converted !== fields.content.trim()) {
+      set("content", converted);
+      setNotice("Converted the chord lines into inline chords.");
+    } else if (songChords(parsed).length > 0) {
+      setNotice("Nothing left to convert: the chords are already inline. Check Preview.");
+    } else {
+      setNotice(
+        "No chord lines found. Each chord line needs to sit directly above its lyric line.",
+      );
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -214,7 +228,10 @@ function SongForm({ song }: { song?: Song }) {
         <textarea
           className={`${field} min-h-96 flex-1 font-mono text-base leading-relaxed`}
           value={fields.content}
-          onChange={(e) => set("content", e.target.value)}
+          onChange={(e) => {
+            set("content", e.target.value);
+            setNotice(null);
+          }}
           onPaste={onPaste}
           spellCheck={false}
           autoCapitalize="off"
@@ -225,6 +242,12 @@ function SongForm({ song }: { song?: Song }) {
             "{comment: Chorus}"
           }
         />
+      )}
+
+      {notice && !preview && (
+        <p className="mt-2 text-stone-500 dark:text-stone-400" role="status">
+          {notice}
+        </p>
       )}
 
       {(save.error || remove.error) && (
