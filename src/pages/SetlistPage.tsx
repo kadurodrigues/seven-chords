@@ -14,6 +14,7 @@ import {
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
+import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
 import { transposeChord } from "@/lib/chords";
@@ -305,6 +306,7 @@ function DetailsForm({ setlist, onDone }: { setlist: Setlist; onDone: () => void
   const navigate = useNavigate();
   const save = useSaveSetlist();
   const destroy = useDeleteSetlist();
+  const { confirm, dialog } = useConfirm();
   const [name, setName] = useState(setlist.name);
   const [date, setDate] = useState(setlist.gig_date);
 
@@ -317,7 +319,13 @@ function DetailsForm({ setlist, onDone }: { setlist: Setlist; onDone: () => void
   };
 
   const deleteSetlist = async () => {
-    if (!confirm(`Delete the setlist “${setlist.name}”? The songs stay in your library.`)) return;
+    const confirmed = await confirm({
+      title: `Delete “${setlist.name}”?`,
+      message: "The setlist is removed. Its songs stay in your library.",
+      confirmLabel: "Delete setlist",
+      destructive: true,
+    });
+    if (!confirmed) return;
     const deleted = await destroy.mutateAsync(setlist.id).then(
       () => true,
       () => false,
@@ -365,6 +373,7 @@ function DetailsForm({ setlist, onDone }: { setlist: Setlist; onDone: () => void
           {save.isPending ? "Saving…" : "Save"}
         </button>
       </div>
+      {dialog}
     </form>
   );
 }

@@ -2,6 +2,7 @@ import { ChevronLeft, Eye, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-rea
 import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
+import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, iconButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
@@ -34,6 +35,7 @@ function SongForm({ song }: { song?: Song }) {
   const setlists = useSetlists();
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
+  const { confirm, dialog } = useConfirm();
   const initial: SongFields = song
     ? {
         title: song.title,
@@ -109,12 +111,31 @@ function SongForm({ song }: { song?: Song }) {
     navigate(`/songs/${saved.id}`, { replace: true });
   };
 
-  const cancel = () => {
-    if (!dirty || confirm("Discard your changes?")) navigate(backTo);
+  const cancel = async () => {
+    const leave =
+      !dirty ||
+      (await confirm({
+        title: "Discard your changes?",
+        message: song
+          ? `Your edits to “${song.title}” won't be saved.`
+          : "This song hasn't been saved yet.",
+        confirmLabel: "Discard changes",
+        destructive: true,
+      }));
+    if (leave) navigate(backTo);
   };
 
   const destroy = async () => {
-    if (!song || !confirm(`Delete “${song.title}”? It will also leave any setlists.`)) return;
+    if (
+      !song ||
+      !(await confirm({
+        title: `Delete “${song.title}”?`,
+        message: "It's removed from your library and from any setlists it's in.",
+        confirmLabel: "Delete song",
+        destructive: true,
+      }))
+    )
+      return;
     const deleted = await remove.mutateAsync(song.id).then(
       () => true,
       () => false,
@@ -314,6 +335,7 @@ function SongForm({ song }: { song?: Song }) {
           </button>
         </div>
       </div>
+      {dialog}
     </form>
   );
 }
