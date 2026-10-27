@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseGigDate, positionForMove, type SetlistEntry } from "./setlists";
+import { gigWhen, parseGigDate, positionForMove, type SetlistEntry } from "./setlists";
 
 const entry = (id: string, position: number) => ({ id, position }) as SetlistEntry;
 const entries = [entry("a", 1), entry("b", 2), entry("c", 3)];
@@ -32,5 +32,21 @@ describe("parseGigDate", () => {
   it("reads the date as a local day, not UTC midnight", () => {
     const date = parseGigDate("2026-11-20");
     expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 10, 20]);
+  });
+});
+
+describe("gigWhen", () => {
+  it.each([
+    ["2026-10-27", "Today"],
+    ["2026-10-28", "Tomorrow"],
+    ["2026-10-30", "In 3 days"],
+    ["2026-11-02", "In 6 days"],
+    ["2026-10-26", "Played"],
+  ])("%s is %s from 2026-10-27", (date, when) => {
+    expect(gigWhen(date, "2026-10-27")).toBe(when);
+  });
+
+  it("counts calendar days across a daylight-saving change", () => {
+    expect(gigWhen("2026-11-02", "2026-10-31")).toBe("In 2 days");
   });
 });

@@ -189,3 +189,14 @@ export function formatGigDate(date: string): string {
     year: "numeric",
   });
 }
+
+/** How far the gig is from today, in words: "Today", "In 3 days", "Played". */
+export function gigWhen(date: string, today = todayIso()): string {
+  const days = Math.round(
+    (parseGigDate(date).getTime() - parseGigDate(today).getTime()) / 86_400_000,
+  );
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days > 1) return `In ${days} days`;
+  return "Played";
+}
