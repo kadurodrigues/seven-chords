@@ -8,7 +8,7 @@ import { useAuth } from "./AuthProvider";
 import { iconButton } from "./ui";
 
 /** Height of the header, also read by the song screen's sticky chord panel. */
-export const HEADER_HEIGHT = "3.5rem";
+export const HEADER_HEIGHT = "4.2rem";
 
 /**
  * Every signed-in page sits under the app header. While a song is open (on its own
@@ -43,7 +43,7 @@ function AppHeader({ hidden }: { hidden: boolean }) {
         hidden ? "-translate-y-full" : ""
       }`}
     >
-      <div className="mx-auto flex h-14 max-w-3xl items-center gap-1 px-5">
+      <div className="mx-auto flex h-[4.2rem] max-w-3xl items-center gap-1 px-5">
         <Link to="/" className="-ml-1 flex flex-1 items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">
           <img src="/favicon.svg" alt="" className="size-8" />
           <span className="text-lg font-bold">Seven Chords</span>
@@ -102,7 +102,7 @@ function useHiddenOnScroll(enabled: boolean): boolean {
         direction = now;
         turn = last;
       }
-      if (y < 56) setHidden(false);
+      if (y < 67) setHidden(false);
       else if (direction > 0 && y - turn > 8) setHidden(true);
       else if (direction < 0 && turn - y > 8) setHidden(false);
       last = y;
