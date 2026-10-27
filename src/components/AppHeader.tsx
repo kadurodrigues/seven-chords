@@ -1,11 +1,7 @@
-import { LogOut, Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useMatch } from "react-router";
 
-import { useTheme } from "@/hooks/useTheme";
-
-import { useAuth } from "./AuthProvider";
-import { iconButton } from "./ui";
+import { AccountMenu } from "./AccountMenu";
 
 /** Height of the header, also read by the song screen's sticky chord panel. */
 export const HEADER_HEIGHT = "4.2rem";
@@ -34,9 +30,6 @@ export function AppLayout() {
 }
 
 function AppHeader({ hidden }: { hidden: boolean }) {
-  const { profile, signOut } = useAuth();
-  const { theme, toggle } = useTheme();
-
   return (
     <header
       className={`sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur transition-transform duration-200 dark:border-stone-800/80 dark:bg-stone-950/90 ${
@@ -48,37 +41,7 @@ function AppHeader({ hidden }: { hidden: boolean }) {
           <img src="/favicon.svg" alt="" className="size-8" />
           <span className="text-lg font-bold">Seven Chords</span>
         </Link>
-        <button
-          type="button"
-          onClick={toggle}
-          className={iconButton}
-          aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
-          title={theme === "dark" ? "Light mode" : "Dark mode"}
-        >
-          {theme === "dark" ? (
-            <Sun className="size-5" aria-hidden />
-          ) : (
-            <Moon className="size-5" aria-hidden />
-          )}
-        </button>
-        {profile?.avatarUrl && (
-          <img
-            src={profile.avatarUrl}
-            alt={profile.name ?? ""}
-            title={profile.name ?? profile.email ?? ""}
-            className="mx-1.5 size-8 rounded-full"
-            referrerPolicy="no-referrer"
-          />
-        )}
-        <button
-          type="button"
-          onClick={() => void signOut()}
-          className={`${iconButton} -mr-3`}
-          aria-label="Sign out"
-          title="Sign out"
-        >
-          <LogOut className="size-5" aria-hidden />
-        </button>
+        <AccountMenu />
       </div>
     </header>
   );
