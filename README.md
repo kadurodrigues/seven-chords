@@ -14,12 +14,19 @@ on a music stand.
 Vite, React, TypeScript and Tailwind, with Supabase for storage and sign-in, deployed
 on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/chords-db).
 
+## Setup
+
+1. Create a Supabase project and run each file in `supabase/migrations` in the SQL Editor.
+2. In Authentication, add your user (with "Auto Confirm User"), then turn off
+   "Allow new users to sign up" so no one else can create an account.
+3. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
+
 ## Development
 
 ```sh
 npm install
 npm run dev     # start the dev server
-npm test        # run the unit tests
+npm test        # unit tests, plus the database's row-level security policies (PGlite)
 ```
 
 ## Code map
@@ -28,6 +35,8 @@ npm test        # run the unit tests
 - `src/lib/importer.ts`: converting pasted "chords above lyrics" text to ChordPro
 - `src/lib/chordpro.ts`: parsing ChordPro into lines for display
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
+- `supabase/migrations/`: tables and row-level security; `supabase/tests/` checks the policies
+- `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session
 - `src/pages/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
 - `src/components/SongSheet.tsx`: lyrics with chords above, wrapping between words
 - `src/components/ChordDiagram.tsx`: SVG chord box
