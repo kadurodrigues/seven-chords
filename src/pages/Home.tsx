@@ -4,10 +4,10 @@ import { Link, useSearchParams } from "react-router";
 
 import { NextGig } from "@/components/NextGig";
 import { SongActions } from "@/components/SongActions";
+import { SongRow } from "@/components/SongRow";
 import { SetlistList } from "@/components/SetlistList";
 import { primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
-import { transposeChord } from "@/lib/chords";
 import { useSetlists } from "@/lib/setlists";
 import { indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
 
@@ -147,38 +147,15 @@ function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
             </h2>
           )}
           <ul>
-            {group.map((song) => {
-              const key = song.key && transposeChord(song.key, song.transpose);
-              return (
-                <li key={song.id} className="-mx-2 flex items-center gap-1">
-                  <Link
-                    to={`/songs/${song.id}`}
-                    className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-xl px-2 py-2 hover:bg-stone-50 dark:hover:bg-stone-900"
-                  >
-                    {/* The key, as a chord tile: how musicians scan for a song. */}
-                    <span
-                      className={`flex size-12 shrink-0 items-center justify-center rounded-xl font-bold ${
-                        key
-                          ? `text-chord bg-amber-100/70 dark:bg-amber-500/10 ${key.length > 2 ? "text-base" : "text-lg"}`
-                          : "bg-stone-100 text-stone-400 dark:bg-stone-900"
-                      }`}
-                      title={key ? `Key of ${key}` : undefined}
-                    >
-                      {key || indexLetter(song)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-semibold">{song.title}</span>
-                      {song.artist && (
-                        <span className="block truncate text-stone-500 dark:text-stone-400">
-                          {song.artist}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                  <SongActions song={song} />
-                </li>
-              );
-            })}
+            {group.map((song) => (
+              <li key={song.id}>
+                <SongRow
+                  song={song}
+                  to={`/songs/${song.id}`}
+                  trailing={<SongActions song={song} />}
+                />
+              </li>
+            ))}
           </ul>
         </section>
       ))}

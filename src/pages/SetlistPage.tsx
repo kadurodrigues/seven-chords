@@ -16,8 +16,8 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
+import { SongRow } from "@/components/SongRow";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
-import { transposeChord } from "@/lib/chords";
 import {
   gigWhen,
   parseGigDate,
@@ -148,7 +148,7 @@ export function SetlistPage() {
             </button>
           </div>
 
-          <ol className="border-t border-stone-200 dark:border-stone-800">
+          <ol>
             {entries.map((entry, index) => {
               const song = songById.get(entry.song_id);
               const title = song?.title ?? "Loading…";
@@ -156,68 +156,51 @@ export function SetlistPage() {
                 const position = positionForMove(entries, index, direction);
                 if (position !== null) move.mutate({ entryId: entry.id, position });
               };
-              const row = (
-                <>
-                  <span className="text-chord w-9 shrink-0 text-2xl font-bold tabular-nums">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-lg font-semibold">{title}</span>
-                    {song?.artist && (
-                      <span className="block truncate text-stone-500 dark:text-stone-400">
-                        {song.artist}
-                      </span>
-                    )}
-                  </span>
-                  {song?.key && (
-                    <span className="shrink-0 rounded-md border border-stone-200 px-2 py-0.5 text-sm font-bold dark:border-stone-700">
-                      {transposeChord(song.key, song.transpose)}
-                    </span>
-                  )}
-                </>
+              // The running order, kept quiet so the row matches the library's.
+              const order = (
+                <span className="w-6 shrink-0 text-right text-sm font-semibold text-stone-400 tabular-nums">
+                  {index + 1}
+                </span>
               );
               return (
-                <li key={entry.id} className="border-b border-stone-200 dark:border-stone-800">
-                  {reordering ? (
-                    <div className="flex items-center gap-3 py-3">
-                      {row}
-                      <div className="flex shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => moveTo(-1)}
-                          disabled={index === 0}
-                          className={`${iconButton} disabled:opacity-25`}
-                          aria-label={`Move ${title} up`}
-                        >
-                          <ArrowUp className="size-5" aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveTo(1)}
-                          disabled={index === entries.length - 1}
-                          className={`${iconButton} disabled:opacity-25`}
-                          aria-label={`Move ${title} down`}
-                        >
-                          <ArrowDown className="size-5" aria-hidden />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => remove.mutate(entry.id)}
-                          className={`${iconButton} text-red-600! dark:text-red-400!`}
-                          aria-label={`Remove ${title} from setlist`}
-                        >
-                          <X className="size-5" aria-hidden />
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <Link
-                      to={`/setlists/${setlist.id}/play/${index + 1}`}
-                      className="-mx-3 flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-stone-50 dark:hover:bg-stone-900"
-                    >
-                      {row}
-                    </Link>
-                  )}
+                <li key={entry.id}>
+                  <SongRow
+                    song={song}
+                    to={reordering ? undefined : `/setlists/${setlist.id}/play/${index + 1}`}
+                    leading={order}
+                    trailing={
+                      reordering && (
+                        <div className="flex shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => moveTo(-1)}
+                            disabled={index === 0}
+                            className={`${iconButton} disabled:opacity-25`}
+                            aria-label={`Move ${title} up`}
+                          >
+                            <ArrowUp className="size-5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveTo(1)}
+                            disabled={index === entries.length - 1}
+                            className={`${iconButton} disabled:opacity-25`}
+                            aria-label={`Move ${title} down`}
+                          >
+                            <ArrowDown className="size-5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => remove.mutate(entry.id)}
+                            className={`${iconButton} text-red-600! dark:text-red-400!`}
+                            aria-label={`Remove ${title} from setlist`}
+                          >
+                            <X className="size-5" aria-hidden />
+                          </button>
+                        </div>
+                      )
+                    }
+                  />
                 </li>
               );
             })}
