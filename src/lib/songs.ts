@@ -84,6 +84,12 @@ export function matchesSearch(song: Song, search: string): boolean {
   return !query || fold(`${song.title} ${song.artist}`).includes(query);
 }
 
+/** The letter a song is filed under: "É Tudo" under E, "1979" under #. */
+export function indexLetter(song: Song): string {
+  const first = fold(song.title.trim()).charAt(0).toUpperCase();
+  return /[A-Z]/.test(first) ? first : "#";
+}
+
 function fold(text: string): string {
   return text
     .normalize("NFD")
