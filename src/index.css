@@ -7,7 +7,8 @@
 }
 
 :root {
-  --chord: #b45309;
+  /* Amber-600: the buttons' orange, one shade deeper so bold chords stay legible on white. */
+  --chord: #d97706;
   color-scheme: light;
 }
 
