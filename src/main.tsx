@@ -10,6 +10,8 @@ import { AuthProvider, useAuth } from "./components/AuthProvider";
 import { RequireAuth } from "./components/RequireAuth";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
+import { SetlistPage } from "./pages/SetlistPage";
+import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
 import { SongPage } from "./pages/SongPage";
 
@@ -21,7 +23,10 @@ const queryClient = new QueryClient({
       // Show what's cached straight away and refresh behind it; at a venue with bad
       // Wi-Fi the cached library is what gets played from.
       staleTime: 30_000,
-      gcTime: 4 * WEEK,
+      // Never dropped from memory: the persisted copy below expires instead. (A finite
+      // gcTime longer than ~24.8 days overflows the browser's timer and fires at once,
+      // which would empty the cache whenever a page stops showing a query.)
+      gcTime: Infinity,
       networkMode: "offlineFirst",
       retry: 2,
     },
@@ -56,6 +61,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/songs/new" element={<SongEditor />} />
               <Route path="/songs/:id" element={<SongPage />} />
               <Route path="/songs/:id/edit" element={<SongEditor />} />
+              <Route path="/setlists/:id" element={<SetlistPage />} />
+              <Route path="/setlists/:id/play/:number" element={<SetlistPlay />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

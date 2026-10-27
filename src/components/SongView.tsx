@@ -32,6 +32,12 @@ interface SongViewProps {
   leading?: ReactNode;
   /** Shown after the title, e.g. an edit link. */
   actions?: ReactNode;
+  /** Shown below the song, e.g. a link to the next song in a setlist. */
+  footer?: ReactNode;
+  /** In a setlist: a pedal press past the end of the song goes to the next one. */
+  onNext?: () => void;
+  /** In a setlist: a pedal press back from the top goes to the previous song. */
+  onPrevious?: () => void;
 }
 
 /** Twelve semitones up or down is the same key, so wrap rather than grow. */
@@ -39,7 +45,16 @@ function wrapTranspose(value: number): number {
   return value > 11 ? value - 12 : value < -11 ? value + 12 : value;
 }
 
-export function SongView({ song, transpose, onTransposeChange, leading, actions }: SongViewProps) {
+export function SongView({
+  song,
+  transpose,
+  onTransposeChange,
+  leading,
+  actions,
+  footer,
+  onNext,
+  onPrevious,
+}: SongViewProps) {
   const setTranspose = (next: number) => onTransposeChange(wrapTranspose(next));
   const [fontStep, setFontStep] = useStoredState("fontStep", 3);
   const [showChords, setShowChords] = useStoredState("showChords", true);
@@ -53,7 +68,7 @@ export function SongView({ song, transpose, onTransposeChange, leading, actions 
     speed,
     useCallback(() => setPlaying(false), []),
   );
-  usePedalKeys(() => setPlaying((p) => !p));
+  usePedalKeys(() => setPlaying((p) => !p), onNext, onPrevious);
 
   const parsed = useMemo(
     () => transposeSong(parseChordPro(song.content), transpose),
@@ -83,6 +98,7 @@ export function SongView({ song, transpose, onTransposeChange, leading, actions 
           style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
         >
           <SongSheet song={parsed} />
+          {footer}
         </main>
 
         {showChords && chords.length > 0 && (
@@ -169,20 +185,29 @@ export function SongView({ song, transpose, onTransposeChange, leading, actions 
 
 /**
  * Bluetooth page-turner pedals send arrow or page keys: down/next scroll most of a
- * screen, up/previous scroll back, and space starts or pauses auto-scroll.
+ * screen, up/previous scroll back, and space starts or pauses auto-scroll. In a
+ * setlist, pressing on at the bottom of a song moves to the next song, and pressing
+ * back at the top moves to the previous one.
  */
-function usePedalKeys(togglePlaying: () => void) {
+function usePedalKeys(togglePlaying: () => void, onNext?: () => void, onPrevious?: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea")) return;
       const page = window.innerHeight * 0.75;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      const atTop = window.scrollY <= 0;
+      const forward = () =>
+        atBottom && onNext ? onNext() : window.scrollBy({ top: page, behavior: "smooth" });
+      const back = () =>
+        atTop && onPrevious ? onPrevious() : window.scrollBy({ top: -page, behavior: "smooth" });
       const actions: Record<string, () => void> = {
-        ArrowDown: () => window.scrollBy({ top: page, behavior: "smooth" }),
-        PageDown: () => window.scrollBy({ top: page, behavior: "smooth" }),
-        ArrowRight: () => window.scrollBy({ top: page, behavior: "smooth" }),
-        ArrowUp: () => window.scrollBy({ top: -page, behavior: "smooth" }),
-        PageUp: () => window.scrollBy({ top: -page, behavior: "smooth" }),
-        ArrowLeft: () => window.scrollBy({ top: -page, behavior: "smooth" }),
+        ArrowDown: forward,
+        PageDown: forward,
+        ArrowRight: forward,
+        ArrowUp: back,
+        PageUp: back,
+        ArrowLeft: back,
         " ": togglePlaying,
       };
       const action = actions[event.key];
@@ -192,7 +217,7 @@ function usePedalKeys(togglePlaying: () => void) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlaying]);
+  }, [togglePlaying, onNext, onPrevious]);
 }
 
 function Group({ label, children }: { label: string; children: ReactNode }) {

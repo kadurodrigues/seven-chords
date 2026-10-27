@@ -56,6 +56,8 @@ export function useDeleteSong() {
     },
     onSuccess: (_, id) => {
       queryClient.setQueryData<Song[]>(songsKey, (songs = []) => songs.filter((s) => s.id !== id));
+      // The database also took the song out of every setlist.
+      void queryClient.invalidateQueries({ queryKey: ["setlist_songs"] });
     },
   });
 }

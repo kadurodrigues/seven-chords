@@ -1,6 +1,6 @@
 import { ChevronLeft, Eye, Pencil, Trash2, Wand2 } from "lucide-react";
 import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { SongSheet } from "@/components/SongSheet";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
+import { useAddToSetlist, useSetlists } from "@/lib/setlists";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
 
 const EMPTY: SongFields = { title: "", artist: "", key: "", capo: 0, content: "" };
@@ -34,6 +35,11 @@ export function SongEditor() {
 function SongForm({ song }: { song?: Song }) {
   const navigate = useNavigate();
   const save = useSaveSong();
+  const addToSetlist = useAddToSetlist();
+  // Opened from a setlist's "Paste a new song": the new song joins that setlist too.
+  const [params] = useSearchParams();
+  const setlists = useSetlists();
+  const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
   const initial: SongFields = song
     ? {
@@ -52,7 +58,7 @@ function SongForm({ song }: { song?: Song }) {
   const parsed = useMemo(() => parseChordPro(fields.content), [fields.content]);
   const keyGuess = guessKey(parsed);
   const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
-  const backTo = song ? `/songs/${song.id}` : "/";
+  const backTo = song ? `/songs/${song.id}` : setlist ? `/setlists/${setlist.id}` : "/";
 
   const set = <K extends keyof SongFields>(name: K, value: SongFields[K]) =>
     setFields((f) => ({ ...f, [name]: value }));
@@ -96,7 +102,18 @@ function SongForm({ song }: { song?: Song }) {
         },
       })
       .catch(() => null);
-    if (saved) navigate(`/songs/${saved.id}`, { replace: true });
+    if (!saved) return;
+    if (setlist) {
+      const added = await addToSetlist
+        .mutateAsync({ setlistId: setlist.id, songIds: [saved.id] })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (added) navigate(`/setlists/${setlist.id}`, { replace: true });
+      return;
+    }
+    navigate(`/songs/${saved.id}`, { replace: true });
   };
 
   const cancel = () => {
@@ -121,7 +138,14 @@ function SongForm({ song }: { song?: Song }) {
         <button type="button" onClick={cancel} className={`${iconButton} -ml-3`} aria-label="Back">
           <ChevronLeft className="size-6" aria-hidden />
         </button>
-        <h1 className="flex-1 text-2xl font-bold">{song ? "Edit song" : "New song"}</h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold">{song ? "Edit song" : "New song"}</h1>
+          {setlist && (
+            <p className="truncate text-stone-500 dark:text-stone-400">
+              Will be added to {setlist.name}
+            </p>
+          )}
+        </div>
         <button type="submit" className={primaryButton} disabled={save.isPending}>
           {save.isPending ? "Saving…" : "Save"}
         </button>
@@ -250,9 +274,9 @@ function SongForm({ song }: { song?: Song }) {
         </p>
       )}
 
-      {(save.error || remove.error) && (
+      {(save.error || remove.error || addToSetlist.error) && (
         <p className="mt-3 text-red-600 dark:text-red-400">
-          {(save.error ?? remove.error)?.message}
+          {(save.error ?? remove.error ?? addToSetlist.error)?.message}
         </p>
       )}
 

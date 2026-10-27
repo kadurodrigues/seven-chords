@@ -1,0 +1,113 @@
+import { ChevronLeft, ChevronRight, ListMusic } from "lucide-react";
+import { useCallback, useEffect } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router";
+
+import { SongView } from "@/components/SongView";
+import { iconButton } from "@/components/ui";
+import { useSetlist } from "@/lib/setlists";
+import { useSaveTranspose, useSongs } from "@/lib/songs";
+
+/** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
+export function SetlistPlay() {
+  const { id, number } = useParams();
+  const navigate = useNavigate();
+  const { setlist, entries, isPending } = useSetlist(id);
+  const songs = useSongs();
+  const saveTranspose = useSaveTranspose();
+
+  const index = Number(number) - 1;
+  const entry = entries[index];
+  const song = songs.data?.find((s) => s.id === entry?.song_id);
+  const next = entries[index + 1] && songs.data?.find((s) => s.id === entries[index + 1].song_id);
+  const base = `/setlists/${id}`;
+
+  // replace: so the browser's back button returns to the setlist, not song by song.
+  const goTo = useCallback(
+    (n: number) => navigate(`${base}/play/${n}`, { replace: true }),
+    [base, navigate],
+  );
+  const onNext = useCallback(
+    () => index + 1 < entries.length && goTo(index + 2),
+    [entries.length, goTo, index],
+  );
+  const onPrevious = useCallback(() => index > 0 && goTo(index), [goTo, index]);
+
+  // Each song starts at its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [index]);
+
+  if (isPending || songs.isPending)
+    return <p className="py-16 text-center text-stone-500">Loading…</p>;
+  if (!setlist) return <Navigate to="/?tab=setlists" replace />;
+  if (!entry || !song) return <Navigate to={base} replace />;
+
+  return (
+    <SongView
+      key={entry.id}
+      song={song}
+      transpose={song.transpose}
+      onTransposeChange={(transpose) => saveTranspose.mutate({ id: song.id, transpose })}
+      onNext={onNext}
+      onPrevious={onPrevious}
+      leading={
+        <Link to={base} className={`${iconButton} -ml-3`} aria-label="Setlist" title="Setlist">
+          <ListMusic className="size-5" aria-hidden />
+        </Link>
+      }
+      actions={
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onPrevious}
+            disabled={index === 0}
+            className={`${iconButton} disabled:opacity-25`}
+            aria-label="Previous song"
+            title="Previous song"
+          >
+            <ChevronLeft className="size-6" aria-hidden />
+          </button>
+          <span className="min-w-12 text-center font-semibold text-stone-500 tabular-nums">
+            {index + 1} / {entries.length}
+          </span>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={!next}
+            className={`${iconButton} disabled:opacity-25`}
+            aria-label="Next song"
+            title="Next song"
+          >
+            <ChevronRight className="size-6" aria-hidden />
+          </button>
+        </div>
+      }
+      footer={
+        <div className="mt-10 mb-4">
+          {next ? (
+            <button
+              type="button"
+              onClick={onNext}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 p-4 text-left hover:border-amber-500 dark:border-stone-800"
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold tracking-wider text-stone-500 uppercase">
+                  Next
+                </span>
+                <span className="block truncate text-lg font-semibold">{next.title}</span>
+              </span>
+              <ChevronRight className="size-6 shrink-0 text-amber-500" aria-hidden />
+            </button>
+          ) : (
+            <p className="text-center text-stone-500">
+              End of {setlist.name}.{" "}
+              <Link to={base} className="font-semibold text-amber-600 underline">
+                Back to the setlist
+              </Link>
+            </p>
+          )}
+        </div>
+      }
+    />
+  );
+}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useAuth } from "@/components/AuthProvider";
+import { SetlistList } from "@/components/SetlistList";
 import { iconButton, primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
 import { transposeChord } from "@/lib/chords";
@@ -52,11 +53,7 @@ export function Home() {
         </TabButton>
       </nav>
 
-      {tab === "songs" ? (
-        <SongList />
-      ) : (
-        <p className="py-16 text-center text-stone-500">Setlists are coming next.</p>
-      )}
+      {tab === "songs" ? <SongList /> : <SetlistList />}
     </main>
   );
 }

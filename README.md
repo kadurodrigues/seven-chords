@@ -43,8 +43,10 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
 - `supabase/migrations/`: tables and row-level security; `supabase/tests/` checks the policies
 - `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session
-- `src/lib/songs.ts`: song queries and mutations (React Query); the library is cached
-  in the browser so loaded songs open offline
+- `src/lib/songs.ts`, `src/lib/setlists.ts`: queries and mutations (React Query); the
+  library and setlists are cached in the browser so they open offline
+- `src/pages/SetlistPage.tsx`, `src/pages/SetlistPlay.tsx`: a setlist, and playing it
+  song by song
 - `src/pages/`: home (song list and search), song page, song editor, login
 - `src/components/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
 - `src/components/SongSheet.tsx`: lyrics with chords above, wrapping between words
@@ -55,4 +57,6 @@ npm test        # unit tests, plus the database's row-level security policies (P
 
 `npm run dev` also serves on the local network; open the "Network" URL it prints on
 the tablet. Page-turner pedals work: arrow down / page down scroll most of a screen,
-arrow up / page up scroll back, and space starts or pauses auto-scroll.
+arrow up / page up scroll back, and space starts or pauses auto-scroll. When playing a
+setlist, pressing on at the bottom of a song goes to the next one, and pressing back at
+the top goes to the previous one.
