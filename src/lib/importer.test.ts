@@ -174,3 +174,57 @@ describe("convertToChordPro with text copied from Cifra Club", () => {
     expect(convertToChordPro("( G9  C6(9)  G9/B )")).toBe("[*(] [G9] [C6(9)] [G9/B] [*)]");
   });
 });
+
+describe("convertToChordPro with text copied from Planning Center", () => {
+  const pasted = `Verse.1
+D
+Walking.down.the.road,.my.friend
+Bm
+Every.light.is.shining.bright
+A. G. D
+Under.skies.of.blue.and.grey
+Chorus
+G. D. A. Bm
+Oh,.oh,.here.we.go.again`;
+
+  it("turns the periods Planning Center puts between words back into spaces", () => {
+    expect(convertToChordPro(pasted)).toBe(`{comment: Verse 1}
+[D]Walking down the road, my friend
+[Bm]Every light is shining bright
+[A] [G] [D]
+Under skies of blue and grey
+{comment: Chorus}
+[G] [D] [A] [Bm]
+Oh, oh, here we go again`);
+  });
+
+  it("fixes a song that was already pasted with the periods in it", () => {
+    const saved =
+      "Verse.1\n[D]Walking.down.the.road\n[Bm]Every.light.is.shining\n[A]Under.skies.of.blue";
+    expect(convertToChordPro(saved, { force: true })).toBe(
+      "{comment: Verse 1}\n[D]Walking down the road\n[Bm]Every light is shining\n[A]Under skies of blue",
+    );
+  });
+
+  it("leaves ordinary sentence periods alone", () => {
+    const prose = "G\nI walked. You ran. We met.\nD\nThe end.";
+    expect(convertToChordPro(prose)).toBe("[G]I walked. You ran. We met.\n[D]The end.");
+  });
+});
+
+describe("convertToChordPro with section names on their own line", () => {
+  it.each([
+    ["Verse 2", "Verse 2"],
+    ["Chorus:", "Chorus"],
+    ["Pré-Refrão", "Pré-Refrão"],
+    ["Pre-Chorus", "Pre-Chorus"],
+    ["Ponte", "Ponte"],
+    ["Intro", "Intro"],
+  ])("reads %s as a section", (line, label) => {
+    expect(convertToChordPro(`${line}\nG\nHello`)).toBe(`{comment: ${label}}\n[G]Hello`);
+  });
+
+  it("keeps a lyric that merely starts with a section word", () => {
+    expect(convertToChordPro("Chorus of angels singing")).toBe("Chorus of angels singing");
+  });
+});

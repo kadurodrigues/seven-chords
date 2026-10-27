@@ -15,6 +15,12 @@ const DIRECTIVE = /^\s*\{.*\}\s*$/;
 const INLINE_CHORD = /\[([^\]\n]+)\]/g;
 // Cifra Club pages long tabs as "Parte 1 de 4"; the pager text comes along with a copy.
 const TAB_PAGER = /^\s*Parte \d+ de \d+\s*$/i;
+// Section names on a line of their own, as Planning Center and many sites write them,
+// in English and Portuguese, optionally numbered: "Verse 2", "Pré-Refrão", "Chorus:".
+const PLAIN_SECTION =
+  /^\s*((?:intro(?:dução)?|verse|verso|pre[- ]?chorus|pr[eé][- ]?refr[aã]o|chorus|refr[aã]o|refrain|coro|bridge|ponte|tag|interlude|interl[uú]dio|instrumental|solo|outro|ending|final|vamp|turnaround)(?:\s*\d+)?)\s*:?\s*$/i;
+// "Aos.pés.da.cruz": a word, a period, a word, with no space.
+const DOT_JOINED = /\p{L}\.\p{L}/u;
 
 interface Token {
   text: string;
@@ -27,6 +33,7 @@ interface Token {
  * are converted and the lines already in ChordPro are kept.
  */
 export function convertToChordPro(pasted: string, { force = false } = {}): string {
+  const fromPlanningCenter = isDotSpaced(pasted);
   const text = pasted
     .replace(/\r\n?/g, "\n")
     .replace(/\t/g, "    ")
@@ -36,7 +43,10 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
     // Non-breaking and other typographic spaces.
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ")
     // Ultimate Guitar's raw markup, in case it comes along with the paste.
-    .replace(/\[\/?(ch|tab)\]/g, "");
+    .replace(/\[\/?(ch|tab)\]/g, "")
+    .split("\n")
+    .map((line) => (fromPlanningCenter ? undot(line) : line))
+    .join("\n");
   if (!force && looksLikeChordPro(text)) return text.trim();
 
   const input = text.split("\n").map((line) => line.trimEnd());
@@ -46,6 +56,12 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
   for (let i = 0; i < input.length; i++) {
     let line = input[i];
     if (TAB_PAGER.test(line)) continue;
+
+    const plainSection = PLAIN_SECTION.exec(line);
+    if (plainSection) {
+      output.push(`{comment: ${plainSection[1].trim()}}`);
+      continue;
+    }
 
     // Already ChordPro: directives, tab blocks and lines with inline chords.
     if (DIRECTIVE.test(line)) {
@@ -82,7 +98,10 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
     }
 
     const next = input[i + 1];
-    if (next !== undefined && next.trim() !== "" && isLyricLine(next)) {
+    // Planning Center keeps no chord positions, so a row of several chords stays a
+    // row rather than being spread over the lyric by meaningless columns.
+    const positionless = fromPlanningCenter && chords.filter((t) => isChord(t.text)).length > 1;
+    if (!positionless && next !== undefined && next.trim() !== "" && isLyricLine(next)) {
       output.push(mergeChordsIntoLyric(chords, next));
       i++;
     } else {
@@ -94,6 +113,22 @@ export function convertToChordPro(pasted: string, { force = false } = {}): strin
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+/**
+ * Planning Center copies its charts with every space turned into a period:
+ * "Aos.pés.da.cruz", "Verse.1", "A. G. D". True when most lines of words look like
+ * that, so ordinary pastes with real sentence periods are left alone.
+ */
+function isDotSpaced(text: string): boolean {
+  const wordy = text.split(/\r?\n/).filter((line) => /\p{L}{2,}.*\p{L}{2,}/u.test(line));
+  const dotted = wordy.filter((line) => DOT_JOINED.test(line) && !/\p{L} \p{L}/u.test(line));
+  return dotted.length >= 3 && dotted.length >= wordy.length * 0.4;
+}
+
+/** Any period with something after it was a space; one ending the line stays. */
+function undot(line: string): string {
+  return DIRECTIVE.test(line) ? line : line.replace(/\.(?=.)/g, " ");
 }
 
 function hasInlineChords(line: string): boolean {
