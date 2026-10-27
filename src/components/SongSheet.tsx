@@ -139,7 +139,9 @@ export function SongSheet({ song }: { song: ParsedSong }) {
   const ref = useChordSpacing(song);
   const { handlers, popover } = useChordPopover();
   return (
-    <div ref={ref} className="leading-snug" {...handlers}>
+    // Spacing groups each chord row with its own lyric: a tight gap between them,
+    // a wider one before the next pair, so chords never seem to belong to the line above.
+    <div ref={ref} className="leading-[1.4]" {...handlers}>
       {popover}
       {song.lines.map((line, index) => {
         switch (line.type) {
@@ -168,7 +170,7 @@ export function SongSheet({ song }: { song: ParsedSong }) {
 
           case "chords":
             return (
-              <div key={index} className="flex flex-wrap gap-x-[1.2em]">
+              <div key={index} className="mt-[0.6em] flex flex-wrap gap-x-[1.2em]">
                 {line.segments.map((segment, i) => (
                   <ChordLabel key={i} {...segment} />
                 ))}
@@ -179,16 +181,19 @@ export function SongSheet({ song }: { song: ParsedSong }) {
             const hasChords = line.segments.some((s) => s.chord || s.annotation);
             if (!hasChords)
               return (
-                <div key={index} className="whitespace-pre-wrap">
+                <div key={index} className="mt-[0.2em] whitespace-pre-wrap">
                   {line.segments.map((s) => s.text).join("")}
                 </div>
               );
             return (
-              <div key={index} className="mt-[0.15em] flex flex-wrap items-end">
+              <div key={index} className="mt-[0.6em] flex flex-wrap items-end">
                 {toChunks(line.segments).map((chunk) => (
                   // The top padding is the chord row; the chord itself is positioned
                   // over it so it can overhang the following words.
-                  <span key={chunk.key} className="relative inline-block pt-[1.3em] whitespace-pre">
+                  <span
+                    key={chunk.key}
+                    className="relative inline-block pt-[1.25em] whitespace-pre"
+                  >
                     {(chunk.chord || chunk.annotation) && (
                       <span data-chord className="absolute top-0 left-0 z-10 whitespace-nowrap">
                         <ChordLabel chord={chunk.chord} annotation={chunk.annotation} />
