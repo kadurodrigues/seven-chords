@@ -126,6 +126,15 @@ function isDotSpaced(text: string): boolean {
   return dotted.length >= 3 && dotted.length >= wordy.length * 0.4;
 }
 
+/**
+ * Text from Planning Center with its periods turned back into spaces, for callers
+ * that have recovered the chord columns themselves (the PDF import), so the chords
+ * are then placed by column like any other paste.
+ */
+export function undotPlanningCenter(text: string): string {
+  return isDotSpaced(text) ? text.split("\n").map(undot).join("\n") : text;
+}
+
 /** Any period with something after it was a space; one ending the line stays. */
 function undot(line: string): string {
   return DIRECTIVE.test(line) ? line : line.replace(/\.(?=.)/g, " ");
@@ -148,7 +157,13 @@ function chordLineTokens(line: string): Token[] | null {
 }
 
 function isLyricLine(line: string): boolean {
-  return !chordLineTokens(line) && !TAB_LINE.test(line) && !SECTION_LABEL.test(line);
+  return (
+    !chordLineTokens(line) &&
+    !TAB_LINE.test(line) &&
+    !SECTION_LABEL.test(line) &&
+    !PLAIN_SECTION.test(line) &&
+    !DIRECTIVE.test(line)
+  );
 }
 
 function mergeChordsIntoLyric(tokens: Token[], lyric: string): string {

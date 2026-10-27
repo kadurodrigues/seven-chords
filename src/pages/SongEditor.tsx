@@ -1,5 +1,12 @@
-import { ChevronLeft, Eye, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
-import { useMemo, useState, type ClipboardEvent, type FormEvent } from "react";
+import { ChevronLeft, Eye, FileUp, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -67,6 +74,50 @@ function SongForm({ song }: { song?: Song }) {
     const { selectionStart, selectionEnd, value } = event.currentTarget;
     const converted = convertToChordPro(pasted);
     set("content", value.slice(0, selectionStart) + converted + value.slice(selectionEnd));
+  };
+
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+
+  // Chord charts saved as PDFs (Planning Center's, for one) lose chord positions
+  // when copied as text, so the file itself is read instead.
+  const importPdf = async (file: File) => {
+    if (fields.content.trim()) {
+      const replace = await confirm({
+        title: "Replace the song text?",
+        message: `The text in the editor is replaced with “${file.name}”.`,
+        confirmLabel: "Replace text",
+      });
+      if (!replace) return;
+    }
+    setImporting(true);
+    setNotice(null);
+    try {
+      const { importChordPdf } = await import("@/lib/pdfImport");
+      const imported = await importChordPdf(file);
+      // Details from the PDF only fill fields still empty.
+      setFields((f) => ({
+        ...f,
+        title: f.title || imported.title || "",
+        artist: f.artist || imported.artist || "",
+        key: f.key || imported.key || "",
+        content: imported.content,
+      }));
+      setNotice(`Imported ${imported.title ?? file.name}. Check it in Preview.`);
+    } catch (e) {
+      setNotice(
+        `Couldn't read that PDF: ${e instanceof Error ? e.message : "unknown error"}. You can copy its text and paste it instead.`,
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const onDrop = (event: DragEvent<HTMLTextAreaElement>) => {
+    const file = [...event.dataTransfer.files].find((f) => f.type === "application/pdf");
+    if (!file) return;
+    event.preventDefault();
+    void importPdf(file);
   };
 
   const convertAll = () => {
@@ -262,6 +313,30 @@ function SongForm({ song }: { song?: Song }) {
             })}
           </div>
           <div className="flex-1" />
+          {!preview && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                accept="application/pdf,.pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) void importPdf(file);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                disabled={importing}
+                className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
+                title="Read a chord chart PDF, such as one downloaded from Planning Center"
+              >
+                <FileUp className="size-4" aria-hidden /> {importing ? "Reading…" : "Import PDF"}
+              </button>
+            </>
+          )}
           {!preview && fields.content.trim() && (
             <button
               type="button"
@@ -292,6 +367,7 @@ function SongForm({ song }: { song?: Song }) {
                 setNotice(null);
               }}
               onPaste={onPaste}
+              onDrop={onDrop}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -356,8 +432,8 @@ function PasteHint() {
         <span className="text-stone-400 dark:text-stone-500">Walking down the road tonight</span>
       </pre>
       <p className="max-w-md text-stone-400 dark:text-stone-500">
-        Chords written above the lyrics are moved into place as you paste. You can also type chords
-        inline, like [G]Walking down the [D]road.
+        Chords written above the lyrics are moved into place as you paste. Have a PDF chart, like
+        one from Planning Center? Use Import PDF or drop it here.
       </p>
     </div>
   );

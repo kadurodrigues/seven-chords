@@ -228,3 +228,11 @@ describe("convertToChordPro with section names on their own line", () => {
     expect(convertToChordPro("Chorus of angels singing")).toBe("Chorus of angels singing");
   });
 });
+
+describe("convertToChordPro with a chord row before a section name", () => {
+  it("keeps the chords as a row instead of putting them on the section name", () => {
+    expect(convertToChordPro("G  D  A\nChorus\nEm\nUnder skies")).toBe(
+      "[G] [D] [A]\n{comment: Chorus}\n[Em]Under skies",
+    );
+  });
+});

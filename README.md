@@ -5,6 +5,8 @@ on a music stand.
 
 - Paste a song from any chord website; it's converted to [ChordPro](https://www.chordpro.org/)
   with each chord placed above the right syllable.
+- Import a chord chart PDF (such as Planning Center's): chords keep their exact
+  positions, and title, artist and key fill in from the chart's header.
 - Read lyrics with chords above them and diagrams of the song's chords alongside.
 - Transpose, auto-scroll, and keep the screen awake while playing.
 - Group songs into setlists by gig name and date.
@@ -51,6 +53,7 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/chords.ts`: recognising, parsing and transposing chord symbols
 - `src/lib/importer.ts`: converting pasted "chords above lyrics" text to ChordPro
 - `src/lib/chordpro.ts`: parsing ChordPro into lines for display
+- `src/lib/pdfLayout.ts`, `src/lib/pdfImport.ts`: rebuilding a chord chart from a PDF
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
 - `supabase/migrations/`: tables and row-level security; `supabase/tests/` checks the policies
 - `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session

@@ -37,6 +37,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png}"],
+        // The PDF reader loads only when a PDF is imported, which needs the network
+        // anyway to save the song, so it isn't downloaded for offline use.
+        globIgnores: ["**/pdf-*.js", "**/pdf.worker*"],
         // Every route is the single-page app. Supabase is on another origin, so the
         // service worker never caches it; the app's own query cache does that.
         navigateFallback: "/index.html",
