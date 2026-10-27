@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+
+import { parseChordPro } from "./chordpro";
+import { convertToChordPro } from "./importer";
+
+describe("convertToChordPro", () => {
+  it("merges a chord line into the lyric line below it by column", () => {
+    const pasted = ["G                   D", "Take me down to the paradise city"].join("\n");
+    expect(convertToChordPro(pasted)).toBe("[G]Take me down to the [D]paradise city");
+  });
+
+  it("snaps a chord sitting on the space before a word onto that word", () => {
+    const pasted = ["G                  D", "Take me down to the paradise city"].join("\n");
+    expect(convertToChordPro(pasted)).toBe("[G]Take me down to the [D]paradise city");
+  });
+
+  it("places chords mid-word and past the end of the lyric", () => {
+    const pasted = ["  C        G        Am", "beautiful day"].join("\n");
+    expect(convertToChordPro(pasted)).toBe("be[C]autiful d[G]ay       [Am]");
+  });
+
+  it("handles an Ultimate Guitar style song", () => {
+    const pasted = `[Intro]
+G  D  Em  C
+
+[Verse 1]
+G                 D
+Hello darkness my old friend
+Em                C
+I've come to talk with you again
+
+[Chorus]
+C       G
+And the vision
+| Am | F | x2`;
+    expect(convertToChordPro(pasted)).toBe(`{comment: Intro}
+[G] [D] [Em] [C]
+
+{comment: Verse 1}
+[G]Hello darkness my [D]old friend
+[Em]I've come to talk [C]with you again
+
+{comment: Chorus}
+[C]And the [G]vision
+[*|] [Am] [*|] [F] [*|] [*x2]`);
+  });
+
+  it("handles a Cifra Club style song with labels and Brazilian chord names", () => {
+    const pasted = `[Intro] C7M  Am7(9)  Dm7  G7(13)
+
+[Primeira Parte]
+
+C7M              Am7(9)
+   Olha que coisa mais linda`;
+    expect(convertToChordPro(pasted)).toBe(`{comment: Intro}
+[C7M] [Am7(9)] [Dm7] [G7(13)]
+
+{comment: Primeira Parte}
+
+[C7M]   Olha que coisa [Am7(9)]mais linda`);
+  });
+
+  it("keeps tablature as a tab block", () => {
+    const pasted = `e|-----0---|
+B|---1-----|
+G|-2-------|
+Then some words`;
+    expect(convertToChordPro(pasted)).toBe(`{start_of_tab}
+e|-----0---|
+B|---1-----|
+G|-2-------|
+{end_of_tab}
+Then some words`);
+  });
+
+  it("does not treat a bar-line chord row as tablature", () => {
+    expect(convertToChordPro("G | D | Em |")).toBe("[G] [*|] [D] [*|] [Em] [*|]");
+  });
+
+  it("does not mistake lyrics that start with note letters for chords", () => {
+    const pasted = "A day in the life\nBe my baby";
+    expect(convertToChordPro(pasted)).toBe(pasted);
+  });
+
+  it("keeps a chord line followed by a blank line as chords only", () => {
+    expect(convertToChordPro("Am  G\n\nwords")).toBe("[Am] [G]\n\nwords");
+  });
+
+  it("strips Ultimate Guitar's raw [ch] markup", () => {
+    const pasted = "[ch]G[/ch]      [ch]D[/ch]\nTake me down";
+    expect(convertToChordPro(pasted)).toBe("[G]Take me [D]down");
+  });
+
+  it("turns brackets in lyrics into parentheses", () => {
+    expect(convertToChordPro("G\nhey [yeah]")).toBe("[G]hey (yeah)");
+  });
+
+  it("leaves text that is already ChordPro untouched", () => {
+    const chordPro = "{title: Song}\n[G]Take me down to the [D]paradise city";
+    expect(convertToChordPro(chordPro)).toBe(chordPro);
+  });
+
+  it("produces ChordPro that parses back into the same chords", () => {
+    const song = parseChordPro(convertToChordPro("G      D\nTake me down"));
+    expect(song.lines).toEqual([
+      {
+        type: "lyrics",
+        segments: [
+          { chord: "G", text: "Take me " },
+          { chord: "D", text: "down" },
+        ],
+      },
+    ]);
+  });
+});

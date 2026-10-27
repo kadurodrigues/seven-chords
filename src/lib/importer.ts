@@ -1,0 +1,113 @@
+// Converts songs pasted from chord websites (Ultimate Guitar, Cifra Club, ...)
+// into ChordPro. Those sites write chords on their own line, spaced so each one
+// sits above the syllable it's played on; this merges each chord line into the
+// lyric line below it by column.
+
+import { isChord } from "./chords";
+import { looksLikeChordPro } from "./chordpro";
+
+// Bar lines, repeat marks and the like that can share a line with chords.
+const CHORD_LINE_NOISE = /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\.?\)|\.+)$/i;
+// "e|---3---|", but not a bar-line chord row like "G | D | Em |".
+const TAB_LINE = /^\s*[a-gA-G][#b]?\s*\|(?=.*--)[-|\d\s\w/\\~()^.*]*$/;
+const SECTION_LABEL = /^\s*\[([^\]]+)\]\s*(.*)$/;
+
+interface Token {
+  text: string;
+  column: number;
+}
+
+export function convertToChordPro(pasted: string): string {
+  const text = pasted
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ")
+    .replace(/ /g, " ")
+    // Ultimate Guitar's raw markup, in case it comes along with the paste.
+    .replace(/\[\/?(ch|tab)\]/g, "");
+  if (looksLikeChordPro(text)) return text.trim();
+
+  const input = text.split("\n").map((line) => line.trimEnd());
+  const output: string[] = [];
+
+  for (let i = 0; i < input.length; i++) {
+    let line = input[i];
+
+    if (TAB_LINE.test(line)) {
+      const block: string[] = [];
+      while (i < input.length && TAB_LINE.test(input[i])) block.push(input[i++]);
+      i--;
+      output.push("{start_of_tab}", ...block, "{end_of_tab}");
+      continue;
+    }
+
+    // "[Chorus]" on its own, or "[Intro] G D Em" with chords after the label.
+    const section = SECTION_LABEL.exec(line);
+    if (section && !isChord(section[1])) {
+      output.push(`{comment: ${section[1].trim()}}`);
+      if (!section[2].trim()) continue;
+      line = " ".repeat(line.length - section[2].length) + section[2];
+    }
+
+    const chords = chordLineTokens(line);
+    if (!chords) {
+      output.push(escapeBrackets(line));
+      continue;
+    }
+
+    const next = input[i + 1];
+    if (next !== undefined && next.trim() !== "" && isLyricLine(next)) {
+      output.push(mergeChordsIntoLyric(chords, next));
+      i++;
+    } else {
+      output.push(chordsOnly(chords));
+    }
+  }
+
+  return output
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** The line's tokens if it is made of chords (plus bar lines etc.), otherwise null. */
+function chordLineTokens(line: string): Token[] | null {
+  const tokens = [...line.matchAll(/\S+/g)].map((m) => ({ text: m[0], column: m.index! }));
+  if (tokens.length === 0) return null;
+  let chordCount = 0;
+  for (const { text } of tokens) {
+    if (isChord(text)) chordCount++;
+    else if (!CHORD_LINE_NOISE.test(text)) return null;
+  }
+  return chordCount > 0 ? tokens : null;
+}
+
+function isLyricLine(line: string): boolean {
+  return !chordLineTokens(line) && !TAB_LINE.test(line) && !SECTION_LABEL.test(line);
+}
+
+function mergeChordsIntoLyric(tokens: Token[], lyric: string): string {
+  const longest = Math.max(...tokens.map((t) => t.column + 1));
+  let result = escapeBrackets(lyric.padEnd(longest));
+  // Escaping swaps characters one for one, and inserting right to left keeps every
+  // earlier column valid.
+  for (const token of [...tokens].reverse()) {
+    const mark = isChord(token.text) ? `[${token.text}]` : `[*${token.text}]`;
+    const column = snapToWord(result, token.column);
+    result = result.slice(0, column) + mark + result.slice(column);
+  }
+  return result.trimEnd();
+}
+
+/** A chord typed one column early, on the space before a word, belongs to that word. */
+function snapToWord(lyric: string, column: number): number {
+  return lyric[column] === " " && /\S/.test(lyric[column + 1] ?? "") ? column + 1 : column;
+}
+
+function chordsOnly(tokens: Token[]): string {
+  return tokens.map((t) => (isChord(t.text) ? `[${t.text}]` : `[*${t.text}]`)).join(" ");
+}
+
+/** Square brackets in lyrics would read as chords, so they become parentheses. */
+function escapeBrackets(line: string): string {
+  return line.replace(/\[/g, "(").replace(/\]/g, ")");
+}
