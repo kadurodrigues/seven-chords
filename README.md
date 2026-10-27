@@ -17,9 +17,15 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
 ## Setup
 
 1. Create a Supabase project and run each file in `supabase/migrations` in the SQL Editor.
-2. In Authentication, add your user (with "Auto Confirm User"), then turn off
-   "Allow new users to sign up" so no one else can create an account.
-3. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
+2. Sign-in is with Google. In Google Cloud, create an OAuth client (Web application)
+   with `https://<project>.supabase.co/auth/v1/callback` as an authorised redirect URI,
+   then enable the Google provider in Supabase (Authentication → Sign In / Providers)
+   with its client ID and secret.
+3. In Authentication → URL Configuration, add every address the app runs on to the
+   redirect URLs (e.g. `http://localhost:5173/**` and the Vercel URL followed by `/**`).
+4. Sign in once, then turn off "Allow new users to sign up" so no one else can create
+   an account.
+5. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
 
 ## Development
 

@@ -12,5 +12,11 @@ if (!url || !publishableKey) {
 }
 
 export const supabase = createClient<Database>(url, publishableKey, {
-  auth: { persistSession: true, autoRefreshToken: true },
+  auth: {
+    // Google sends the browser back with ?code=, which the client exchanges for a session.
+    flowType: "pkce",
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
 });

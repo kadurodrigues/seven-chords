@@ -4,9 +4,10 @@ import { useAuth } from "./AuthProvider";
 
 /** Renders the nested routes when signed in, otherwise sends the user to sign in. */
 export function RequireAuth() {
-  const { session } = useAuth();
+  const { status } = useAuth();
   const location = useLocation();
-  if (session === undefined) return null;
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (status === "loading") return null;
+  if (status === "signed-out")
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Outlet />;
 }
