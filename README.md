@@ -28,3 +28,13 @@ npm test        # run the unit tests
 - `src/lib/importer.ts`: converting pasted "chords above lyrics" text to ChordPro
 - `src/lib/chordpro.ts`: parsing ChordPro into lines for display
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
+- `src/pages/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
+- `src/components/SongSheet.tsx`: lyrics with chords above, wrapping between words
+- `src/components/ChordDiagram.tsx`: SVG chord box
+- `src/hooks/`: auto-scroll, screen wake lock, theme and stored preferences
+
+## Playing on a tablet
+
+`npm run dev` also serves on the local network; open the "Network" URL it prints on
+the tablet. Page-turner pedals work: arrow down / page down scroll most of a screen,
+arrow up / page up scroll back, and space starts or pauses auto-scroll.

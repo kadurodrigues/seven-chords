@@ -1,0 +1,216 @@
+import {
+  ALargeSmall,
+  Grid2x2,
+  Minus,
+  Moon,
+  Pause,
+  Play,
+  Plus,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+
+import { ChordDiagram } from "@/components/ChordDiagram";
+import { SongSheet } from "@/components/SongSheet";
+import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
+import { useStoredState } from "@/hooks/useStoredState";
+import { useTheme } from "@/hooks/useTheme";
+import { useWakeLock } from "@/hooks/useWakeLock";
+import { parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
+import { transposeChord } from "@/lib/chords";
+
+export interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  key: string;
+  capo: number;
+  content: string;
+}
+
+const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
+
+export function SongView({ song }: { song: Song }) {
+  const [transpose, setTranspose] = useState(0);
+  const [fontStep, setFontStep] = useStoredState("fontStep", 3);
+  const [showChords, setShowChords] = useStoredState("showChords", true);
+  const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
+  const [playing, setPlaying] = useState(false);
+  const { theme, toggle: toggleTheme } = useTheme();
+
+  useWakeLock();
+  useAutoScroll(
+    playing,
+    speed,
+    useCallback(() => setPlaying(false), []),
+  );
+  usePedalKeys(() => setPlaying((p) => !p));
+
+  const parsed = useMemo(
+    () => transposeSong(parseChordPro(song.content), transpose),
+    [song.content, transpose],
+  );
+  const chords = useMemo(() => songChords(parsed), [parsed]);
+  const key = song.key && transposeChord(song.key, transpose);
+
+  return (
+    <div className="pb-24">
+      <header className="px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3">
+        <h1 className="text-2xl font-bold">{song.title}</h1>
+        <p className="text-stone-500 dark:text-stone-400">
+          {song.artist}
+          {key && <span className="ml-3">Key {key}</span>}
+          {song.capo > 0 && <span className="ml-3">Capo {song.capo}</span>}
+        </p>
+      </header>
+
+      <div className="flex items-start">
+        <main
+          className="min-w-0 flex-1 px-5"
+          style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
+        >
+          <SongSheet song={parsed} />
+        </main>
+
+        {showChords && chords.length > 0 && (
+          <aside className="sticky top-0 grid max-h-[calc(100dvh-5rem)] w-24 shrink-0 gap-3 overflow-y-auto border-l border-stone-200 px-2 py-3 sm:w-28 dark:border-stone-800">
+            {chords.map((chord) => (
+              <ChordDiagram key={chord} chord={chord} />
+            ))}
+          </aside>
+        )}
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-stone-200 bg-white/95 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
+        <Group label="Transpose">
+          <IconButton
+            icon={Minus}
+            label="Transpose down"
+            onClick={() => setTranspose((t) => t - 1)}
+          />
+          <button
+            className="min-w-14 rounded-md py-1 text-center font-semibold tabular-nums"
+            onClick={() => setTranspose(0)}
+            aria-label="Reset transpose"
+          >
+            {transpose === 0 ? "0" : transpose > 0 ? `+${transpose}` : transpose}
+          </button>
+          <IconButton icon={Plus} label="Transpose up" onClick={() => setTranspose((t) => t + 1)} />
+        </Group>
+
+        <Group label="Text size">
+          <IconButton
+            icon={Minus}
+            label="Smaller text"
+            onClick={() => setFontStep((s) => Math.max(0, s - 1))}
+          />
+          <ALargeSmall className="size-5 text-stone-500" aria-hidden />
+          <IconButton
+            icon={Plus}
+            label="Larger text"
+            onClick={() => setFontStep((s) => Math.min(FONT_SIZES.length - 1, s + 1))}
+          />
+        </Group>
+
+        <Group label="Auto-scroll">
+          <IconButton
+            icon={playing ? Pause : Play}
+            label={playing ? "Pause scrolling" : "Start scrolling"}
+            onClick={() => setPlaying((p) => !p)}
+            active={playing}
+          />
+          <IconButton
+            icon={Minus}
+            label="Slower"
+            onClick={() => setSpeed((s) => Math.max(1, s - 1))}
+          />
+          <span className="w-5 text-center font-semibold tabular-nums">{speed}</span>
+          <IconButton
+            icon={Plus}
+            label="Faster"
+            onClick={() => setSpeed((s) => Math.min(SCROLL_SPEEDS.length, s + 1))}
+          />
+        </Group>
+
+        <Group label="View">
+          <IconButton
+            icon={Grid2x2}
+            label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
+            onClick={() => setShowChords((s) => !s)}
+            active={showChords}
+          />
+          <IconButton
+            icon={theme === "dark" ? Sun : Moon}
+            label={theme === "dark" ? "Light mode" : "Dark mode"}
+            onClick={toggleTheme}
+          />
+        </Group>
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * Bluetooth page-turner pedals send arrow or page keys: down/next scroll most of a
+ * screen, up/previous scroll back, and space starts or pauses auto-scroll.
+ */
+function usePedalKeys(togglePlaying: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest("input, textarea")) return;
+      const page = window.innerHeight * 0.75;
+      const actions: Record<string, () => void> = {
+        ArrowDown: () => window.scrollBy({ top: page, behavior: "smooth" }),
+        PageDown: () => window.scrollBy({ top: page, behavior: "smooth" }),
+        ArrowRight: () => window.scrollBy({ top: page, behavior: "smooth" }),
+        ArrowUp: () => window.scrollBy({ top: -page, behavior: "smooth" }),
+        PageUp: () => window.scrollBy({ top: -page, behavior: "smooth" }),
+        ArrowLeft: () => window.scrollBy({ top: -page, behavior: "smooth" }),
+        " ": togglePlaying,
+      };
+      const action = actions[event.key];
+      if (!action) return;
+      event.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlaying]);
+}
+
+function Group({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1">
+      {children}
+    </div>
+  );
+}
+
+function IconButton({
+  icon: Icon,
+  label,
+  onClick,
+  active = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+        active
+          ? "bg-amber-500 text-stone-950"
+          : "text-stone-700 hover:bg-stone-100 active:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700"
+      }`}
+    >
+      <Icon className="size-5" aria-hidden />
+    </button>
+  );
+}
