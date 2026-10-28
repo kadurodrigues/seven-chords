@@ -16,7 +16,7 @@ export function SongPage() {
 
   return (
     <>
-      <HeaderBack to="/" label="All songs" />
+      <HeaderBack to="/" label="Songs" />
       <SongView
         song={song}
         // The cache updates at once, so the view follows taps without waiting for the save.

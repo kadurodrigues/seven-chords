@@ -1,16 +1,18 @@
 import { ChevronLeft } from "lucide-react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, Outlet, useMatch } from "react-router";
 
 import { AccountMenu } from "./AccountMenu";
-import { iconButton } from "./ui";
 
 /** Height of the header, also read by the song screen's sticky chord panel. */
 export const HEADER_HEIGHT = "4.2rem";
 
-/** Where a page's back button goes in the header. */
-const BackSlot = createContext<HTMLElement | null>(null);
+/** Where pages put their own controls in the header: a way back, and actions. */
+const Slots = createContext<{ back: HTMLElement | null; actions: HTMLElement | null }>({
+  back: null,
+  actions: null,
+});
 
 /**
  * Every signed-in page sits under the app header. While a song is open (on its own
@@ -21,7 +23,9 @@ export function AppLayout() {
   const onSong = useMatch("/songs/:id");
   const onPlay = useMatch("/setlists/:id/play/:number");
   const hidden = useHiddenOnScroll(Boolean(onSong || onPlay));
-  const [backSlot, setBackSlot] = useState<HTMLElement | null>(null);
+  const [back, setBack] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ back, actions }), [back, actions]);
 
   // Lets sticky elements below sit under the header only while it is showing.
   useEffect(() => {
@@ -29,16 +33,17 @@ export function AppLayout() {
   }, [hidden]);
 
   return (
-    <BackSlot.Provider value={backSlot}>
-      <AppHeader hidden={hidden} backSlot={setBackSlot} />
+    <Slots.Provider value={slots}>
+      <AppHeader hidden={hidden} backRef={setBack} actionsRef={setActions} />
       <Outlet />
-    </BackSlot.Provider>
+    </Slots.Provider>
   );
 }
 
 /**
- * A page's way back, shown at the left of the app header so it's never more than a
- * small scroll up away, however far down a long song the page is.
+ * A page's way back, at the left of the header where the app name is on the home
+ * screen, named after where it goes. It's never more than a small scroll up away,
+ * however far down a long song the page is.
  */
 export function HeaderBack({
   to,
@@ -48,51 +53,65 @@ export function HeaderBack({
   to?: string;
   /** Instead of `to`, e.g. to ask before discarding changes. */
   onClick?: () => void;
+  /** Where it goes: "Songs", or the setlist's name. */
   label: string;
 }) {
-  const slot = useContext(BackSlot);
-  if (!slot) return null;
-  const className = `${iconButton} -ml-3`;
-  const icon = <ChevronLeft className="size-6" aria-hidden />;
+  const { back } = useContext(Slots);
+  if (!back) return null;
+  const className =
+    "-ml-2 flex min-h-11 min-w-0 items-center gap-1 rounded-full py-1 pr-3.5 pl-1 text-lg font-semibold hover:bg-stone-100 active:bg-stone-200 dark:hover:bg-stone-800 dark:active:bg-stone-700";
+  const content = (
+    <>
+      <ChevronLeft className="size-6 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+      <span className="truncate">{label}</span>
+    </>
+  );
   return createPortal(
     to ? (
-      <Link to={to} className={className} aria-label={label} title={label}>
-        {icon}
+      <Link to={to} className={className}>
+        {content}
       </Link>
     ) : (
-      <button
-        type="button"
-        onClick={onClick}
-        className={className}
-        aria-label={label}
-        title={label}
-      >
-        {icon}
+      <button type="button" onClick={onClick} className={className}>
+        {content}
       </button>
     ),
-    slot,
+    back,
   );
+}
+
+/** A page's own controls, at the right of the header next to the account menu. */
+export function HeaderActions({ children }: { children: ReactNode }) {
+  const { actions } = useContext(Slots);
+  return actions && createPortal(children, actions);
 }
 
 function AppHeader({
   hidden,
-  backSlot,
+  backRef,
+  actionsRef,
 }: {
   hidden: boolean;
-  backSlot: (element: HTMLElement | null) => void;
+  backRef: (element: HTMLElement | null) => void;
+  actionsRef: (element: HTMLElement | null) => void;
 }) {
+  const home = useMatch("/");
   return (
     <header
       className={`sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur transition-transform duration-200 dark:border-stone-800/80 dark:bg-stone-950/90 ${
         hidden ? "-translate-y-full" : ""
       }`}
     >
-      <div className="mx-auto flex h-[4.2rem] max-w-3xl items-center gap-1 px-5">
-        <span ref={backSlot} className="contents" />
-        <Link to="/" className="-ml-1 flex flex-1 items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">
-          <img src="/favicon.svg" alt="" className="size-8" />
-          <span className="text-lg font-bold">Seven Chords</span>
-        </Link>
+      <div className="mx-auto flex h-[4.2rem] max-w-3xl items-center gap-2 px-5">
+        <div ref={backRef} className="flex min-w-0 flex-1 items-center">
+          {home && (
+            <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">
+              <img src="/favicon.svg" alt="" className="size-8" />
+              <span className="text-lg font-bold">Seven Chords</span>
+            </Link>
+          )}
+        </div>
+        <div ref={actionsRef} className="flex shrink-0 items-center gap-1" />
         <AccountMenu />
       </div>
     </header>

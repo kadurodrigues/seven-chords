@@ -15,7 +15,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
-import { HeaderBack } from "@/components/AppHeader";
+import { HeaderActions, HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -66,20 +66,20 @@ export function SetlistPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
-      <HeaderBack to="/?tab=setlists" label="All setlists" />
-      <nav className="mb-6 flex min-h-11 items-center justify-end">
-        {!editing && (
+      <HeaderBack to="/?tab=setlists" label="Setlists" />
+      {!editing && (
+        <HeaderActions>
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className={`${iconButton} -mr-3`}
+            className={iconButton}
             aria-label="Edit setlist details"
             title="Edit setlist details"
           >
             <Pencil className="size-5" aria-hidden />
           </button>
-        )}
-      </nav>
+        </HeaderActions>
+      )}
 
       {editing ? (
         <DetailsForm setlist={setlist} onDone={() => setEditing(false)} />

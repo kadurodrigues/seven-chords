@@ -205,7 +205,7 @@ function SongForm({ song }: { song?: Song }) {
       className="mx-auto flex min-h-[calc(100dvh-4.2rem)] max-w-3xl flex-col px-5 pt-4 pb-28"
     >
       <header className="mb-8 flex items-center gap-2">
-        <HeaderBack onClick={cancel} label="Back" />
+        <HeaderBack onClick={cancel} label={song?.title ?? setlist?.name ?? "Songs"} />
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold">{song ? "Edit song" : "New song"}</h1>
           {setlist && (
