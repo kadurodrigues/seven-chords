@@ -34,12 +34,15 @@ export function SongActions({
   song,
   afterDelete,
   onRemoveFromSetlist,
+  withEdit = true,
 }: {
   song: Song;
   /** Where to go once the song is deleted; stays put when not given. */
   afterDelete?: string;
   /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
   onRemoveFromSetlist?: () => void;
+  /** False where the page already has its own edit button next to the menu. */
+  withEdit?: boolean;
 }) {
   const navigate = useNavigate();
   const remove = useDeleteSong();
@@ -92,9 +95,11 @@ export function SongActions({
         >
           {view === "actions" ? (
             <>
-              <Item icon={Pencil} to={`/songs/${song.id}/edit`}>
-                Edit
-              </Item>
+              {withEdit && (
+                <Item icon={Pencil} to={`/songs/${song.id}/edit`}>
+                  Edit
+                </Item>
+              )}
               <Item icon={ListPlus} onClick={() => setView("setlists")}>
                 Add to setlist…
               </Item>

@@ -31,7 +31,7 @@ export function SongPage() {
             >
               <Pencil className="size-5" aria-hidden />
             </Link>
-            <SongActions song={song} afterDelete="/" />
+            <SongActions song={song} afterDelete="/" withEdit={false} />
           </div>
         }
       />
