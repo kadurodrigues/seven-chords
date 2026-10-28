@@ -24,11 +24,11 @@ interface Position {
 }
 
 /**
- * The song's YouTube recording in a small floating window. Dragging its top bar
+ * The song's YouTube video in a small floating window. Dragging its top bar
  * moves it anywhere over the song, so it never has to cover the lines being read;
  * where it was left is remembered for the next song.
  */
-export function RecordingPlayer({
+export function YouTubePlayer({
   video,
   title,
   onClose,
@@ -101,7 +101,7 @@ export function RecordingPlayer({
     <div
       ref={ref}
       role="dialog"
-      aria-label={`Recording of ${title}`}
+      aria-label={`YouTube player: ${title}`}
       className="fixed z-40 overflow-hidden rounded-2xl bg-stone-900 text-white shadow-2xl ring-1 ring-black/10"
       style={{
         width: `min(${VIDEO_WIDTH}px, calc(100vw - ${MARGIN * 2}px))`,
@@ -134,7 +134,7 @@ export function RecordingPlayer({
           type="button"
           onClick={onClose}
           className="flex size-9 items-center justify-center rounded-full text-stone-300 hover:bg-white/10 hover:text-white"
-          aria-label="Close recording"
+          aria-label="Close YouTube"
           title="Close"
         >
           <X className="size-5" aria-hidden />

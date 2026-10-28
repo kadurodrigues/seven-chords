@@ -2,7 +2,7 @@ import { Grid2x2, Minus, MonitorPlay, Pause, Play, Plus, type LucideIcon } from 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ChordDiagram } from "@/components/ChordDiagram";
-import { RecordingPlayer } from "@/components/RecordingPlayer";
+import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { SongSheet } from "@/components/SongSheet";
 import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
 import { useOnline } from "@/hooks/useOnline";
@@ -208,17 +208,13 @@ export function SongView({
           </Pill>
 
           {video && (
-            <Pill label="Recording">
+            <Pill label="YouTube">
               <button
                 type="button"
                 onClick={() => setListening((l) => !l)}
                 disabled={!online && !listening}
                 aria-pressed={listening}
-                title={
-                  online
-                    ? "Play the YouTube recording"
-                    : "The recording needs an internet connection"
-                }
+                title={online ? "Play the YouTube video" : "YouTube needs an internet connection"}
                 className={`flex h-10 items-center gap-2 rounded-full px-3 font-semibold transition-colors disabled:opacity-40 ${
                   listening
                     ? "bg-amber-500 text-stone-950"
@@ -226,7 +222,7 @@ export function SongView({
                 }`}
               >
                 <MonitorPlay className="size-5" aria-hidden />
-                {online || listening ? "Recording" : "Offline"}
+                YouTube
               </button>
             </Pill>
           )}
@@ -243,7 +239,7 @@ export function SongView({
       </nav>
 
       {video && listening && (
-        <RecordingPlayer video={video} title={song.title} onClose={() => setListening(false)} />
+        <YouTubePlayer video={video} title={song.title} onClose={() => setListening(false)} />
       )}
 
       {picker?.kind === "key" && (

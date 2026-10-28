@@ -460,7 +460,7 @@ function PasteHint() {
   );
 }
 
-/** The song's YouTube recording: paste a link, see its thumbnail to check it's the right one. */
+/** The song's YouTube video: paste a link, see its thumbnail to check it's the right one. */
 function YouTubeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const video = parseYouTube(value);
   const invalid = value.trim() !== "" && !video;
