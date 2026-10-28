@@ -61,7 +61,11 @@ function SongForm({ song }: { song?: Song }) {
   const parsed = useMemo(() => parseChordPro(fields.content), [fields.content]);
   const keyGuess = guessKey(parsed);
   const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
-  const backTo = song ? `/songs/${song.id}` : setlist ? `/setlists/${setlist.id}` : "/";
+  // Opened from a setlist: back there, rather than to the song's own screen.
+  const back = params.get("back");
+  const returnTo = back?.startsWith("/") && !back.startsWith("//") ? back : null;
+  const backTo =
+    returnTo ?? (song ? `/songs/${song.id}` : setlist ? `/setlists/${setlist.id}` : "/");
 
   const set = <K extends keyof SongFields>(name: K, value: SongFields[K]) =>
     setFields((f) => ({ ...f, [name]: value }));
@@ -160,7 +164,7 @@ function SongForm({ song }: { song?: Song }) {
       if (added) navigate(`/setlists/${setlist.id}`, { replace: true });
       return;
     }
-    navigate(`/songs/${saved.id}`, { replace: true });
+    navigate(returnTo ?? `/songs/${saved.id}`, { replace: true });
   };
 
   const cancel = async () => {

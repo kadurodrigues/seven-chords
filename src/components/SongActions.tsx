@@ -27,22 +27,23 @@ import { Popover } from "./Popover";
 import { iconButton } from "./ui";
 
 /**
- * The ⋯ button for one song, in the song lists and on the song screen: edit it, add
- * it to a setlist, or delete it. Inside a setlist it can also take it out of that one.
+ * The ⋯ button for one song, the one place for its actions wherever the song
+ * appears (lists, and the header of the song screens): edit it, add it to a setlist,
+ * or delete it. Inside a setlist it can also take it out of that one.
  */
 export function SongActions({
   song,
   afterDelete,
   onRemoveFromSetlist,
-  withEdit = true,
+  returnTo,
 }: {
   song: Song;
   /** Where to go once the song is deleted; stays put when not given. */
   afterDelete?: string;
   /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
   onRemoveFromSetlist?: () => void;
-  /** False where the page already has its own edit button next to the menu. */
-  withEdit?: boolean;
+  /** Where the editor goes back to, when not the song's own screen. */
+  returnTo?: string;
 }) {
   const navigate = useNavigate();
   const remove = useDeleteSong();
@@ -95,11 +96,12 @@ export function SongActions({
         >
           {view === "actions" ? (
             <>
-              {withEdit && (
-                <Item icon={Pencil} to={`/songs/${song.id}/edit`}>
-                  Edit
-                </Item>
-              )}
+              <Item
+                icon={Pencil}
+                to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
+              >
+                Edit
+              </Item>
               <Item icon={ListPlus} onClick={() => setView("setlists")}>
                 Add to setlist…
               </Item>

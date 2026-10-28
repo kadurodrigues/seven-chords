@@ -167,6 +167,7 @@ export function SetlistPage() {
                         song && (
                           <SongActions
                             song={song}
+                            returnTo={`/setlists/${setlist.id}`}
                             onRemoveFromSetlist={() => remove.mutate(entry.id)}
                           />
                         )

@@ -19,8 +19,6 @@ interface SongViewProps {
   song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content">;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
-  /** Shown after the title, e.g. an edit link. */
-  actions?: ReactNode;
   /** Shown below the song, e.g. a link to the next song in a setlist. */
   footer?: ReactNode;
   /** In a setlist: a pedal press past the end of the song goes to the next one. */
@@ -37,7 +35,6 @@ function wrapTranspose(value: number): number {
 export function SongView({
   song,
   onPlaySettingsChange,
-  actions,
   footer,
   onNext,
   onPrevious,
@@ -93,7 +90,6 @@ export function SongView({
             </button>
           </p>
         </div>
-        {actions}
       </header>
 
       <div className="flex items-start gap-3 pr-3">

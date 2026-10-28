@@ -1,10 +1,8 @@
-import { Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 
-import { HeaderBack } from "@/components/AppHeader";
+import { HeaderActions, HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
-import { iconButton } from "@/components/ui";
 import { useSavePlaySettings, useSong } from "@/lib/songs";
 
 export function SongPage() {
@@ -17,23 +15,13 @@ export function SongPage() {
   return (
     <>
       <HeaderBack to="/" label="Songs" />
+      <HeaderActions>
+        <SongActions song={song} afterDelete="/" />
+      </HeaderActions>
       <SongView
         song={song}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
-        actions={
-          <div className="flex items-center">
-            <Link
-              to={`/songs/${song.id}/edit`}
-              className={iconButton}
-              aria-label="Edit song"
-              title="Edit song"
-            >
-              <Pencil className="size-5" aria-hidden />
-            </Link>
-            <SongActions song={song} afterDelete="/" withEdit={false} />
-          </div>
-        }
       />
     </>
   );
