@@ -1,7 +1,6 @@
 import {
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
   Library,
   ListOrdered,
   Pencil,
@@ -16,6 +15,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
+import { HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -66,15 +66,8 @@ export function SetlistPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
-      <nav className="mb-6 flex items-center justify-between">
-        <Link
-          to="/?tab=setlists"
-          className={`${iconButton} -ml-3`}
-          aria-label="All setlists"
-          title="All setlists"
-        >
-          <ChevronLeft className="size-6" aria-hidden />
-        </Link>
+      <HeaderBack to="/?tab=setlists" label="All setlists" />
+      <nav className="mb-6 flex min-h-11 items-center justify-end">
         {!editing && (
           <button
             type="button"

@@ -1,6 +1,7 @@
-import { ChevronLeft, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 
+import { HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
@@ -14,29 +15,27 @@ export function SongPage() {
   if (!song) return <NotFound loading={isPending} />;
 
   return (
-    <SongView
-      song={song}
-      // The cache updates at once, so the view follows taps without waiting for the save.
-      onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
-      leading={
-        <Link to="/" className={`${iconButton} -ml-3`} aria-label="All songs" title="All songs">
-          <ChevronLeft className="size-6" aria-hidden />
-        </Link>
-      }
-      actions={
-        <div className="flex items-center">
-          <Link
-            to={`/songs/${song.id}/edit`}
-            className={iconButton}
-            aria-label="Edit song"
-            title="Edit song"
-          >
-            <Pencil className="size-5" aria-hidden />
-          </Link>
-          <SongActions song={song} afterDelete="/" />
-        </div>
-      }
-    />
+    <>
+      <HeaderBack to="/" label="All songs" />
+      <SongView
+        song={song}
+        // The cache updates at once, so the view follows taps without waiting for the save.
+        onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
+        actions={
+          <div className="flex items-center">
+            <Link
+              to={`/songs/${song.id}/edit`}
+              className={iconButton}
+              aria-label="Edit song"
+              title="Edit song"
+            >
+              <Pencil className="size-5" aria-hidden />
+            </Link>
+            <SongActions song={song} afterDelete="/" />
+          </div>
+        }
+      />
+    </>
   );
 }
 

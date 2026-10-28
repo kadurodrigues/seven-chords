@@ -1,7 +1,8 @@
-import { ChevronLeft, ChevronRight, ListMusic } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 
+import { HeaderBack } from "@/components/AppHeader";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
 import { useSetlist } from "@/lib/setlists";
@@ -43,71 +44,69 @@ export function SetlistPlay() {
   if (!entry || !song) return <Navigate to={base} replace />;
 
   return (
-    <SongView
-      key={entry.id}
-      song={song}
-      // The cache updates at once, so the view follows taps without waiting for the save.
-      onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
-      onNext={onNext}
-      onPrevious={onPrevious}
-      leading={
-        <Link to={base} className={`${iconButton} -ml-3`} aria-label="Setlist" title="Setlist">
-          <ListMusic className="size-5" aria-hidden />
-        </Link>
-      }
-      actions={
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={onPrevious}
-            disabled={index === 0}
-            className={`${iconButton} disabled:opacity-25`}
-            aria-label="Previous song"
-            title="Previous song"
-          >
-            <ChevronLeft className="size-6" aria-hidden />
-          </button>
-          <span className="min-w-12 text-center font-semibold text-stone-500 tabular-nums">
-            {index + 1} / {entries.length}
-          </span>
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={!next}
-            className={`${iconButton} disabled:opacity-25`}
-            aria-label="Next song"
-            title="Next song"
-          >
-            <ChevronRight className="size-6" aria-hidden />
-          </button>
-        </div>
-      }
-      footer={
-        <div className="mt-10 mb-4">
-          {next ? (
+    <>
+      <HeaderBack to={base} label="Back to the setlist" />
+      <SongView
+        key={entry.id}
+        song={song}
+        // The cache updates at once, so the view follows taps without waiting for the save.
+        onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
+        onNext={onNext}
+        onPrevious={onPrevious}
+        actions={
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onPrevious}
+              disabled={index === 0}
+              className={`${iconButton} disabled:opacity-25`}
+              aria-label="Previous song"
+              title="Previous song"
+            >
+              <ChevronLeft className="size-6" aria-hidden />
+            </button>
+            <span className="min-w-12 text-center font-semibold text-stone-500 tabular-nums">
+              {index + 1} / {entries.length}
+            </span>
             <button
               type="button"
               onClick={onNext}
-              className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 p-4 text-left hover:border-amber-500 dark:border-stone-800"
+              disabled={!next}
+              className={`${iconButton} disabled:opacity-25`}
+              aria-label="Next song"
+              title="Next song"
             >
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold tracking-wider text-stone-500 uppercase">
-                  Next
-                </span>
-                <span className="block truncate text-lg font-semibold">{next.title}</span>
-              </span>
-              <ChevronRight className="size-6 shrink-0 text-amber-500" aria-hidden />
+              <ChevronRight className="size-6" aria-hidden />
             </button>
-          ) : (
-            <p className="text-center text-stone-500">
-              End of {setlist.name}.{" "}
-              <Link to={base} className="font-semibold text-amber-600 underline">
-                Back to the setlist
-              </Link>
-            </p>
-          )}
-        </div>
-      }
-    />
+          </div>
+        }
+        footer={
+          <div className="mt-10 mb-4">
+            {next ? (
+              <button
+                type="button"
+                onClick={onNext}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 p-4 text-left hover:border-amber-500 dark:border-stone-800"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold tracking-wider text-stone-500 uppercase">
+                    Next
+                  </span>
+                  <span className="block truncate text-lg font-semibold">{next.title}</span>
+                </span>
+                <ChevronRight className="size-6 shrink-0 text-amber-500" aria-hidden />
+              </button>
+            ) : (
+              <p className="text-center text-stone-500">
+                End of {setlist.name}.{" "}
+                <Link to={base} className="font-semibold text-amber-600 underline">
+                  Back to the setlist
+                </Link>
+              </p>
+            )}
+          </div>
+        }
+      />
+    </>
   );
 }

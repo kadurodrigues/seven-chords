@@ -1,4 +1,4 @@
-import { ChevronLeft, Eye, FileUp, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import { Eye, FileUp, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
 import {
   useMemo,
   useRef,
@@ -9,9 +9,10 @@ import {
 } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
+import { HeaderBack } from "@/components/AppHeader";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
-import { dangerButton, iconButton, primaryButton, secondaryButton } from "@/components/ui";
+import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
@@ -204,9 +205,7 @@ function SongForm({ song }: { song?: Song }) {
       className="mx-auto flex min-h-[calc(100dvh-4.2rem)] max-w-3xl flex-col px-5 pt-4 pb-28"
     >
       <header className="mb-8 flex items-center gap-2">
-        <button type="button" onClick={cancel} className={`${iconButton} -ml-3`} aria-label="Back">
-          <ChevronLeft className="size-6" aria-hidden />
-        </button>
+        <HeaderBack onClick={cancel} label="Back" />
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-semibold">{song ? "Edit song" : "New song"}</h1>
           {setlist && (
