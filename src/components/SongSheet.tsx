@@ -199,7 +199,9 @@ export function SongSheet({ song }: { song: ParsedSong }) {
                         <ChordLabel chord={chunk.chord} annotation={chunk.annotation} />
                       </span>
                     )}
-                    {chunk.text}
+                    {/* A chord after the last word has no text under it; the zero-width
+                        space still gives it a lyric row, so it stays up in the chord row. */}
+                    {chunk.text || "\u200b"}
                   </span>
                 ))}
               </div>

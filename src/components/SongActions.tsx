@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronLeft,
+  ListMinus,
   ListPlus,
   MoreHorizontal,
   Pencil,
@@ -26,16 +27,19 @@ import { Popover } from "./Popover";
 import { iconButton } from "./ui";
 
 /**
- * The ⋯ button for one song, in the song list and on the song screen: edit it, add
- * it to a setlist, or delete it.
+ * The ⋯ button for one song, in the song lists and on the song screen: edit it, add
+ * it to a setlist, or delete it. Inside a setlist it can also take it out of that one.
  */
 export function SongActions({
   song,
   afterDelete,
+  onRemoveFromSetlist,
 }: {
   song: Song;
   /** Where to go once the song is deleted; stays put when not given. */
   afterDelete?: string;
+  /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
+  onRemoveFromSetlist?: () => void;
 }) {
   const navigate = useNavigate();
   const remove = useDeleteSong();
@@ -95,6 +99,17 @@ export function SongActions({
                 Add to setlist…
               </Item>
               <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
+              {onRemoveFromSetlist && (
+                <Item
+                  icon={ListMinus}
+                  onClick={() => {
+                    close();
+                    onRemoveFromSetlist();
+                  }}
+                >
+                  Remove from setlist
+                </Item>
+              )}
               <Item icon={Trash2} onClick={destroy} danger>
                 Delete
               </Item>

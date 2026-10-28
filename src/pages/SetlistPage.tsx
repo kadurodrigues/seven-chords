@@ -16,6 +16,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
+import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
 import {
@@ -169,7 +170,14 @@ export function SetlistPage() {
                     to={reordering ? undefined : `/setlists/${setlist.id}/play/${index + 1}`}
                     leading={order}
                     trailing={
-                      reordering && (
+                      !reordering ? (
+                        song && (
+                          <SongActions
+                            song={song}
+                            onRemoveFromSetlist={() => remove.mutate(entry.id)}
+                          />
+                        )
+                      ) : (
                         <div className="flex shrink-0">
                           <button
                             type="button"
