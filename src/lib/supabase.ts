@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
+import { deviceStorage } from "./borrowedDevice";
 import type { Database } from "./database.types";
 
 // The publishable key is meant to ship to browsers: row-level security in
@@ -18,5 +19,7 @@ export const supabase = createClient<Database>(url, publishableKey, {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
+    // On a borrowed device the session lives in this tab only; see borrowedDevice.ts.
+    storage: deviceStorage,
   },
 });

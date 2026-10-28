@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { borrowedUntil, endBorrowed, isBorrowed, startBorrowed } from "@/lib/borrowedDevice";
 import { supabase } from "@/lib/supabase";
 
 export type AuthStatus = "loading" | "signed-out" | "signed-in";
@@ -25,10 +26,25 @@ interface AuthContextValue {
   profile: Profile | null;
   /** Why the last sign-in failed, as reported by the redirect back from Google. */
   error: string | null;
+  /** When a sign-in on someone else's device ends; null on your own devices. */
+  borrowedUntil: number | null;
   /** Leaves for Google, then returns to `returnTo` signed in. */
   signInWithGoogle: (returnTo?: string) => Promise<void>;
+  /**
+   * Signs in with the password set from the account menu. `borrowed` keeps the
+   * session (and the songs) in this tab only. Resolves to an error message, or null.
+   */
+  signInWithPassword: (
+    email: string,
+    password: string,
+    borrowed: boolean,
+  ) => Promise<string | null>;
+  /** Adds or changes the password for signing in without Google. */
+  setPassword: (password: string) => Promise<string | null>;
   /** Signs out this device only; other devices stay signed in. */
   signOut: () => Promise<void>;
+  /** Ends every other device's sign-in, e.g. one left signed in after a gig. */
+  signOutOtherDevices: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -64,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(redirectError);
+  const [until, setUntil] = useState(() => (isBorrowed() ? borrowedUntil() : null));
 
   useEffect(() => {
     // Fires once with the stored session (after exchanging a returning ?code=), then on
@@ -76,8 +93,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  // A borrowed sign-in ends on time even if the page stays open.
+  useEffect(() => {
+    if (until === null || status !== "signed-in") return;
+    const end = () => {
+      void supabase.auth.signOut({ scope: "local" }).finally(() => {
+        endBorrowed();
+        setUntil(null);
+      });
+    };
+    const timer = window.setTimeout(end, Math.max(0, until - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [until, status]);
+
   const signInWithGoogle = useCallback(async (returnTo = "/") => {
     setError(null);
+    endBorrowed();
+    setUntil(null);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       // Back to the page sign-in started from, on whichever host this is (localhost,
@@ -87,9 +119,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) setError(error.message);
   }, []);
 
+  const signInWithPassword = useCallback(
+    async (email: string, password: string, borrowed: boolean) => {
+      setError(null);
+      if (borrowed) startBorrowed();
+      else endBorrowed();
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        endBorrowed();
+        return error.message === "Invalid login credentials"
+          ? "That email and password don't match. Set a password from the account menu on a device where you're signed in with Google."
+          : error.message;
+      }
+      setUntil(borrowed ? borrowedUntil() : null);
+      return null;
+    },
+    [],
+  );
+
+  const setPassword = useCallback(async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    return error?.message ?? null;
+  }, []);
+
   const signOut = useCallback(async () => {
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) setError(error.message);
+    endBorrowed();
+    setUntil(null);
+  }, []);
+
+  const signOutOtherDevices = useCallback(async () => {
+    const { error } = await supabase.auth.signOut({ scope: "others" });
+    return error?.message ?? null;
   }, []);
 
   const value = useMemo(
@@ -98,10 +160,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile: user ? profileOf(user) : null,
       error,
+      borrowedUntil: until,
       signInWithGoogle,
+      signInWithPassword,
+      setPassword,
       signOut,
+      signOutOtherDevices,
     }),
-    [status, user, error, signInWithGoogle, signOut],
+    [
+      status,
+      user,
+      error,
+      until,
+      signInWithGoogle,
+      signInWithPassword,
+      setPassword,
+      signOut,
+      signOutOtherDevices,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

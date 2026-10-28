@@ -27,6 +27,8 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
    redirect URLs (e.g. `http://localhost:5173/**` and the Vercel URL followed by `/**`).
 4. Sign in once, then turn off "Allow new users to sign up" so no one else can create
    an account.
+   For signing in on borrowed devices without Google, keep the Email provider enabled
+   (same page as Google); the password itself is set from the app's account menu.
 5. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
 
 ## Deploying

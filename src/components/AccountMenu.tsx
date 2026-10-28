@@ -1,17 +1,56 @@
-import { Cloud, CloudOff, LogOut, UserRound } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Clock,
+  Cloud,
+  CloudOff,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { useTheme } from "@/hooks/useTheme";
 
 import { useAuth, type Profile } from "./AuthProvider";
+import { useConfirm } from "./ConfirmDialog";
+import { field, primaryButton, secondaryButton } from "./ui";
 
-/** The avatar in the app header, opening the account menu: theme and sign out. */
+/**
+ * The avatar in the app header, opening the account menu: theme, the password for
+ * signing in without Google, and signing out (here, or everywhere else).
+ */
 export function AccountMenu() {
-  const { profile, signOut } = useAuth();
+  const { profile, borrowedUntil, signOut, signOutOtherDevices } = useAuth();
   const { theme, toggle } = useTheme();
   const online = useOnline();
   const [open, setOpen] = useState(false);
+  const [settingPassword, setSettingPassword] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirm();
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const signOutOthers = async () => {
+    setOpen(false);
+    const confirmed = await confirm({
+      title: "Sign out of other devices?",
+      message:
+        "Every other phone, tablet and computer signed in to Seven Chords is signed out within the hour. This one stays signed in.",
+      confirmLabel: "Sign out others",
+    });
+    if (!confirmed) return;
+    const error = await signOutOtherDevices();
+    setNotice(
+      error ? `Couldn't sign out other devices: ${error}` : "Other devices are signed out.",
+    );
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -30,73 +69,233 @@ export function AccountMenu() {
   const label = profile?.name ?? profile?.email ?? "you";
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Account and settings for ${label}`}
-        className="flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
-      >
-        <ProfileAvatar profile={profile} className="size-9" />
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          aria-label="Account"
-          className="absolute top-full right-0 z-50 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-2 shadow-xl dark:border-stone-700 dark:bg-stone-900"
+    <>
+      <div ref={ref} className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`Account and settings for ${label}`}
+          className="flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
         >
-          <div className="flex items-center gap-3 px-3 py-2.5">
-            <ProfileAvatar profile={profile} className="size-10" />
-            <div className="min-w-0">
-              {profile?.name && <p className="truncate font-semibold">{profile.name}</p>}
-              {profile?.email && (
-                <p className="truncate text-sm text-stone-500 dark:text-stone-400">
-                  {profile.email}
-                </p>
-              )}
-              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
-                {online ? (
-                  <>
-                    <Cloud className="size-3.5" aria-hidden /> Synced
-                  </>
-                ) : (
-                  <>
-                    <CloudOff className="size-3.5" aria-hidden /> Offline, using saved songs
-                  </>
+          <ProfileAvatar profile={profile} className="size-9" />
+        </button>
+
+        {open && (
+          <div
+            role="menu"
+            aria-label="Account"
+            className="absolute top-full right-0 z-50 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-2 shadow-xl dark:border-stone-700 dark:bg-stone-900"
+          >
+            <div className="flex items-center gap-3 px-3 py-2.5">
+              <ProfileAvatar profile={profile} className="size-10" />
+              <div className="min-w-0">
+                {profile?.name && <p className="truncate font-semibold">{profile.name}</p>}
+                {profile?.email && (
+                  <p className="truncate text-sm text-stone-500 dark:text-stone-400">
+                    {profile.email}
+                  </p>
                 )}
-              </p>
+                {borrowedUntil && (
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <Clock className="size-3.5" aria-hidden /> Signed in here until{" "}
+                    {new Date(borrowedUntil).toLocaleTimeString(undefined, {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </p>
+                )}
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400">
+                  {online ? (
+                    <>
+                      <Cloud className="size-3.5" aria-hidden /> Synced
+                    </>
+                  ) : (
+                    <>
+                      <CloudOff className="size-3.5" aria-hidden /> Offline, using saved songs
+                    </>
+                  )}
+                </p>
+              </div>
             </div>
+
+            <Separator />
+
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={theme === "dark"}
+              onClick={toggle}
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 hover:bg-stone-100 dark:hover:bg-stone-800"
+            >
+              Dark mode
+              <Switch on={theme === "dark"} />
+            </button>
+
+            <Separator />
+
+            <MenuItem
+              icon={KeyRound}
+              onClick={() => {
+                setOpen(false);
+                setSettingPassword(true);
+              }}
+            >
+              Set a password…
+            </MenuItem>
+            <MenuItem icon={MonitorSmartphone} onClick={() => void signOutOthers()}>
+              Sign out of other devices
+            </MenuItem>
+            <MenuItem icon={LogOut} onClick={() => void signOut()}>
+              Sign out
+            </MenuItem>
           </div>
+        )}
+      </div>
+      {/* Outside the header: its backdrop blur would pin fixed layers inside it. */}
+      {createPortal(
+        <>
+          {settingPassword && (
+            <PasswordDialog
+              email={profile?.email ?? null}
+              onDone={(message) => {
+                setSettingPassword(false);
+                if (message) setNotice(message);
+              }}
+            />
+          )}
+          {dialog}
+          {notice && (
+            <p
+              role="status"
+              className="fixed inset-x-4 bottom-6 z-[70] mx-auto w-fit max-w-sm rounded-full bg-stone-900 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl dark:bg-stone-100 dark:text-stone-900"
+            >
+              {notice}
+            </p>
+          )}
+        </>,
+        document.body,
+      )}
+    </>
+  );
+}
 
-          <Separator />
+function MenuItem({
+  icon: Icon,
+  onClick,
+  children,
+}: {
+  icon: LucideIcon;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+    >
+      <Icon className="size-4 text-stone-500" aria-hidden />
+      {children}
+    </button>
+  );
+}
 
-          <button
-            type="button"
-            role="menuitemcheckbox"
-            aria-checked={theme === "dark"}
-            onClick={toggle}
-            className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 hover:bg-stone-100 dark:hover:bg-stone-800"
-          >
-            Dark mode
-            <Switch on={theme === "dark"} />
+/** Sets the password used on the sign-in page instead of Google. */
+function PasswordDialog({
+  email,
+  onDone,
+}: {
+  email: string | null;
+  /** With a message to show once it's saved, or null when cancelled. */
+  onDone: (message: string | null) => void;
+}) {
+  const { setPassword } = useAuth();
+  const [password, setValue] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onDone(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onDone]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (password !== again) return setError("The two passwords are different.");
+    setBusy(true);
+    const failed = await setPassword(password);
+    setBusy(false);
+    if (failed) return setError(failed);
+    onDone("Password saved. Use it with your email on the sign-in page.");
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      onClick={(e) => e.target === e.currentTarget && onDone(null)}
+    >
+      <form
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="password-title"
+        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900"
+      >
+        <h2 id="password-title" className="text-lg font-bold">
+          Set a password
+        </h2>
+        <p className="mt-2 text-stone-600 dark:text-stone-300">
+          Sign in with {email ?? "your email"} and this password on devices where you'd rather not
+          use your Google account. It's the same account and the same songs.
+        </p>
+        {/* Lets password managers save it under the right email. */}
+        <input type="email" value={email ?? ""} autoComplete="username" readOnly hidden />
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+            New password
+          </span>
+          <input
+            className={`${field} w-full`}
+            type="password"
+            autoComplete="new-password"
+            minLength={8}
+            value={password}
+            onChange={(e) => setValue(e.target.value)}
+            required
+            autoFocus
+          />
+          <span className="mt-1 block text-sm text-stone-500 dark:text-stone-400">
+            At least 8 characters.
+          </span>
+        </label>
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+            Type it again
+          </span>
+          <input
+            className={`${field} w-full`}
+            type="password"
+            autoComplete="new-password"
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+            required
+          />
+        </label>
+        {error && <p className="mt-3 text-red-600 dark:text-red-400">{error}</p>}
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" onClick={() => onDone(null)} className={secondaryButton}>
+            Cancel
           </button>
-
-          <Separator />
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void signOut()}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-stone-100 dark:hover:bg-stone-800"
-          >
-            <LogOut className="size-4 text-stone-500" aria-hidden />
-            Sign out
+          <button type="submit" className={primaryButton} disabled={busy}>
+            {busy ? "Saving…" : "Save password"}
           </button>
         </div>
-      )}
+      </form>
     </div>
   );
 }

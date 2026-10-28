@@ -15,6 +15,7 @@ import { SetlistPage } from "./pages/SetlistPage";
 import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
 import { SongPage } from "./pages/SongPage";
+import { deviceStorage } from "./lib/borrowedDevice";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -34,8 +35,9 @@ const queryClient = new QueryClient({
   },
 });
 
-// The cache is kept in this browser, so songs open even with no connection.
-const persister = createSyncStoragePersister({ storage: window.localStorage, key: "seven-chords" });
+// The cache is kept in this browser, so songs open even with no connection; on a
+// borrowed device, only until the browser closes.
+const persister = createSyncStoragePersister({ storage: deviceStorage, key: "seven-chords" });
 
 /** Signing out forgets this device's copy of the library. */
 function ClearCacheOnSignOut() {

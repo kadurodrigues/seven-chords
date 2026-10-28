@@ -1,6 +1,9 @@
+import { useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 
 import { useAuth } from "@/components/AuthProvider";
+import { field, primaryButton } from "@/components/ui";
+import { BORROWED_HOURS } from "@/lib/borrowedDevice";
 
 export function Login() {
   const { status, error, signInWithGoogle } = useAuth();
@@ -11,7 +14,7 @@ export function Login() {
   if (status === "signed-in") return <Navigate to={from} replace />;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-6">
+    <main className="flex min-h-dvh items-center justify-center px-6 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-10 flex items-center justify-center gap-3">
           <img src="/favicon.svg" alt="" className="size-12" />
@@ -30,8 +33,87 @@ export function Login() {
             Sign-in didn't complete: {error}
           </p>
         )}
+
+        <div className="my-8 flex items-center gap-3 text-sm text-stone-500 dark:text-stone-400">
+          <span className="h-px flex-1 bg-stone-200 dark:bg-stone-800" />
+          or with your Seven Chords password
+          <span className="h-px flex-1 bg-stone-200 dark:bg-stone-800" />
+        </div>
+        <PasswordForm />
       </div>
     </main>
+  );
+}
+
+/**
+ * Email and password, for devices where you'd rather not sign in to Google: a
+ * forgotten Google sign-in leaves your whole Google account open, this one only
+ * your songs. Borrowed devices are the reason, so "This isn't my device" is offered
+ * right here.
+ */
+function PasswordForm() {
+  const { signInWithPassword } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [borrowed, setBorrowed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(await signInWithPassword(email.trim(), password, borrowed));
+    setBusy(false);
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+          Email
+        </span>
+        <input
+          className={`${field} w-full`}
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+          Password
+        </span>
+        <input
+          className={`${field} w-full`}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </label>
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg py-1">
+        <input
+          type="checkbox"
+          checked={borrowed}
+          onChange={(e) => setBorrowed(e.target.checked)}
+          className="mt-1 size-5 shrink-0 accent-amber-500"
+        />
+        <span>
+          <span className="block font-semibold">This isn't my device</span>
+          <span className="block text-sm text-stone-500 dark:text-stone-400">
+            You're signed out when the browser closes, or after {BORROWED_HOURS} hours, and your
+            songs aren't kept on it.
+          </span>
+        </span>
+      </label>
+      {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
+      <button type="submit" className={`${primaryButton} w-full py-3 text-lg`} disabled={busy}>
+        {busy ? "Signing in…" : "Sign in"}
+      </button>
+    </form>
   );
 }
 
