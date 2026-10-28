@@ -10,12 +10,12 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongPicker } from "@/components/SongPicker";
-import { HeaderActions, HeaderBack } from "@/components/AppHeader";
+import { HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { dangerButton, field, iconButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -67,44 +67,39 @@ export function SetlistPage() {
   return (
     <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
       <HeaderBack to="/?tab=setlists" label="Setlists" />
-      {!editing && (
-        <HeaderActions>
+      {editing && <DetailsDialog setlist={setlist} onDone={() => setEditing(false)} />}
+
+      <header className="mb-10">
+        <div className="flex items-start gap-1">
+          <h1 className="min-w-0 pt-1 text-3xl leading-tight font-bold">{setlist.name}</h1>
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className={iconButton}
+            className={`${iconButton} text-stone-500!`}
             aria-label="Edit setlist details"
             title="Edit setlist details"
           >
             <Pencil className="size-5" aria-hidden />
           </button>
-        </HeaderActions>
-      )}
-
-      {editing ? (
-        <DetailsForm setlist={setlist} onDone={() => setEditing(false)} />
-      ) : (
-        <header className="mb-10">
-          <h1 className="text-3xl leading-tight font-bold">{setlist.name}</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-600 dark:text-stone-300">
-            {parseGigDate(setlist.gig_date).toLocaleDateString(undefined, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${
-                when === "Played"
-                  ? "bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400"
-                  : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-              }`}
-            >
-              {when}
-            </span>
-          </p>
-        </header>
-      )}
+        </div>
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-600 dark:text-stone-300">
+          {parseGigDate(setlist.gig_date).toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${
+              when === "Played"
+                ? "bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400"
+                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+            }`}
+          >
+            {when}
+          </span>
+        </p>
+      </header>
 
       {entries.length === 0 ? (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -299,7 +294,8 @@ function StartTile({
 }
 
 /** Rename, move to another date, or delete the setlist. */
-function DetailsForm({ setlist, onDone }: { setlist: Setlist; onDone: () => void }) {
+/** Name, date and delete for the setlist, over the page. */
+function DetailsDialog({ setlist, onDone }: { setlist: Setlist; onDone: () => void }) {
   const navigate = useNavigate();
   const save = useSaveSetlist();
   const destroy = useDeleteSetlist();
@@ -332,45 +328,72 @@ function DetailsForm({ setlist, onDone }: { setlist: Setlist; onDone: () => void
 
   const error = save.error ?? destroy.error;
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !dialog && onDone();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dialog, onDone]);
+
   return (
-    <form onSubmit={submit} className="mb-10">
-      <input
-        className="w-full bg-transparent text-3xl font-bold outline-none placeholder:text-stone-300 dark:placeholder:text-stone-700"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Gig name"
-        aria-label="Gig name"
-        required
-        maxLength={200}
-        autoFocus
-      />
-      <input
-        className={`${field} mt-3 max-w-xs`}
-        type="date"
-        value={date}
-        onChange={(e) => setDate(e.target.value)}
-        required
-        aria-label="Gig date"
-      />
-      {error && <p className="mt-3 text-red-600 dark:text-red-400">{error.message}</p>}
-      <div className="mt-4 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={deleteSetlist}
-          className={`${dangerButton} -ml-4`}
-          disabled={destroy.isPending}
-        >
-          <Trash2 className="size-4" aria-hidden /> Delete setlist
-        </button>
-        <div className="flex-1" />
-        <button type="button" onClick={onDone} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" className={primaryButton} disabled={save.isPending}>
-          {save.isPending ? "Saving…" : "Save"}
-        </button>
-      </div>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+      onClick={(e) => e.target === e.currentTarget && onDone()}
+    >
+      <form
+        onSubmit={submit}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="setlist-details-title"
+        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900"
+      >
+        <h2 id="setlist-details-title" className="text-lg font-bold">
+          Edit setlist
+        </h2>
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+            Gig name
+          </span>
+          <input
+            className={`${field} w-full`}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={200}
+            autoFocus
+          />
+        </label>
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
+            Date
+          </span>
+          <input
+            className={`${field} w-full`}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            required
+          />
+        </label>
+        {error && <p className="mt-3 text-red-600 dark:text-red-400">{error.message}</p>}
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={deleteSetlist}
+            className={`${dangerButton} -ml-3`}
+            disabled={destroy.isPending}
+          >
+            <Trash2 className="size-4" aria-hidden /> Delete
+          </button>
+          <div className="flex-1" />
+          <button type="button" onClick={onDone} className={secondaryButton}>
+            Cancel
+          </button>
+          <button type="submit" className={primaryButton} disabled={save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
       {dialog}
-    </form>
+    </div>
   );
 }
