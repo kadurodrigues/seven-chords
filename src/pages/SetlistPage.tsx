@@ -207,15 +207,6 @@ export function SetlistPage() {
               );
             })}
           </ol>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setPicking(true)} className={secondaryButton}>
-              <Library className="size-5" aria-hidden /> Add from library
-            </button>
-            <Link to={`/songs/new?setlist=${setlist.id}`} className={secondaryButton}>
-              <Plus className="size-5" aria-hidden /> Add new song
-            </Link>
-          </div>
         </>
       )}
 
@@ -223,10 +214,31 @@ export function SetlistPage() {
 
       {entries.length > 0 && !reordering && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
-          <div className="mx-auto max-w-3xl px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {/* Adding on the left, playing on the right; on a phone the add buttons
+              keep only their icons so the bar stays on one line. */}
+          <div className="mx-auto flex max-w-3xl items-center gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              className={secondaryButton}
+              aria-label="Add from library"
+              title="Add from library"
+            >
+              <Library className="size-5" aria-hidden />
+              <span className="hidden sm:inline">Add from library</span>
+            </button>
+            <Link
+              to={`/songs/new?setlist=${setlist.id}`}
+              className={secondaryButton}
+              aria-label="Add new song"
+              title="Add new song"
+            >
+              <Plus className="size-5" aria-hidden />
+              <span className="hidden sm:inline">Add new song</span>
+            </Link>
             <Link
               to={`/setlists/${setlist.id}/play/1`}
-              className={`${primaryButton} w-full py-3.5 text-lg`}
+              className={`${primaryButton} ml-auto text-lg`}
             >
               <Play className="size-5 fill-current" aria-hidden /> Play setlist
             </Link>
