@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 
 import { useAuth } from "@/components/AuthProvider";
+import { PasswordInput } from "@/components/PasswordInput";
 import { field, primaryButton } from "@/components/ui";
 import { BORROWED_HOURS } from "@/lib/borrowedDevice";
 
@@ -85,9 +86,7 @@ function PasswordForm() {
         <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
           Password
         </span>
-        <input
-          className={`${field} w-full`}
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

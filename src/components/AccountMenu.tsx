@@ -15,7 +15,8 @@ import { useTheme } from "@/hooks/useTheme";
 
 import { useAuth, type Profile } from "./AuthProvider";
 import { useConfirm } from "./ConfirmDialog";
-import { field, primaryButton, secondaryButton } from "./ui";
+import { PasswordInput } from "./PasswordInput";
+import { primaryButton, secondaryButton } from "./ui";
 
 /**
  * The avatar in the app header, opening the account menu: theme, the password for
@@ -259,9 +260,7 @@ function PasswordDialog({
           <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
             New password
           </span>
-          <input
-            className={`${field} w-full`}
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             minLength={8}
             value={password}
@@ -277,9 +276,7 @@ function PasswordDialog({
           <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
             Type it again
           </span>
-          <input
-            className={`${field} w-full`}
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={again}
             onChange={(e) => setAgain(e.target.value)}
