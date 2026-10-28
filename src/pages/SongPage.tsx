@@ -1,6 +1,6 @@
 import { Link, useParams } from "react-router";
 
-import { HeaderActions, HeaderBack } from "@/components/AppHeader";
+import { HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { useSavePlaySettings, useSong } from "@/lib/songs";
@@ -15,13 +15,11 @@ export function SongPage() {
   return (
     <>
       <HeaderBack to="/" label="Songs" />
-      <HeaderActions>
-        <SongActions song={song} afterDelete="/" />
-      </HeaderActions>
       <SongView
         song={song}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
+        actions={<SongActions song={song} place="song" afterDelete="/" />}
       />
     </>
   );

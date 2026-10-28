@@ -152,7 +152,7 @@ function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
                 <SongRow
                   song={song}
                   to={`/songs/${song.id}`}
-                  trailing={<SongActions song={song} />}
+                  trailing={<SongActions song={song} place="list" />}
                 />
               </li>
             ))}

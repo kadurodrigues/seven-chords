@@ -6,7 +6,7 @@ import { HeaderActions, HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
-import { useRemoveFromSetlist, useSetlist } from "@/lib/setlists";
+import { useSetlist } from "@/lib/setlists";
 import { useSavePlaySettings, useSongs } from "@/lib/songs";
 
 /** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
@@ -16,7 +16,6 @@ export function SetlistPlay() {
   const { setlist, entries, isPending } = useSetlist(id);
   const songs = useSongs();
   const savePlaySettings = useSavePlaySettings();
-  const remove = useRemoveFromSetlist();
 
   const index = Number(number) - 1;
   const entry = entries[index];
@@ -74,13 +73,6 @@ export function SetlistPlay() {
             <ChevronRight className="size-6" aria-hidden />
           </button>
         </div>
-        {/* Taking this song out leaves the next one in its place, or the setlist after the last. */}
-        <SongActions
-          song={song}
-          afterDelete={base}
-          returnTo={`${base}/play/${index + 1}`}
-          onRemoveFromSetlist={() => remove.mutate(entry.id)}
-        />
       </HeaderActions>
       <SongView
         key={entry.id}
@@ -89,6 +81,14 @@ export function SetlistPlay() {
         onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
         onNext={onNext}
         onPrevious={onPrevious}
+        actions={
+          <SongActions
+            song={song}
+            place="song"
+            afterDelete={base}
+            returnTo={`${base}/play/${index + 1}`}
+          />
+        }
         footer={
           <div className="mt-10 mb-4">
             {next ? (

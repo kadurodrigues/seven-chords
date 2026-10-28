@@ -27,17 +27,19 @@ import { Popover } from "./Popover";
 import { iconButton } from "./ui";
 
 /**
- * The ⋯ button for one song, the one place for its actions wherever the song
- * appears (lists, and the header of the song screens): edit it, add it to a setlist,
- * or delete it. Inside a setlist it can also take it out of that one.
+ * The ⋯ button for one song. In a list it's about where the song is used: add it
+ * to a setlist (inside a setlist, also take it out of that one), or delete it. On a
+ * song's own screen it's about the song itself: edit it or delete it.
  */
 export function SongActions({
   song,
+  place,
   afterDelete,
   onRemoveFromSetlist,
   returnTo,
 }: {
   song: Song;
+  place: "list" | "song";
   /** Where to go once the song is deleted; stays put when not given. */
   afterDelete?: string;
   /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
@@ -96,17 +98,19 @@ export function SongActions({
         >
           {view === "actions" ? (
             <>
-              <Item
-                icon={Pencil}
-                to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
-              >
-                Edit
-              </Item>
-              <Item icon={ListPlus} onClick={() => setView("setlists")}>
-                Add to setlist…
-              </Item>
-              <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
-              {onRemoveFromSetlist && (
+              {place === "song" ? (
+                <Item
+                  icon={Pencil}
+                  to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
+                >
+                  Edit
+                </Item>
+              ) : (
+                <Item icon={ListPlus} onClick={() => setView("setlists")}>
+                  Add to setlist…
+                </Item>
+              )}
+              {place === "list" && onRemoveFromSetlist && (
                 <Item
                   icon={ListMinus}
                   onClick={() => {
@@ -117,6 +121,7 @@ export function SongActions({
                   Remove from setlist
                 </Item>
               )}
+              <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
               <Item icon={Trash2} onClick={destroy} danger>
                 Delete
               </Item>
