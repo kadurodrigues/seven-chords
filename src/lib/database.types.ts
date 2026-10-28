@@ -11,6 +11,8 @@ export type SongRow = {
   capo: number;
   transpose: number;
   content: string;
+  /** A YouTube link to rehearse along with; empty when there's none. */
+  youtube_url: string;
   created_at: string;
   updated_at: string;
 };
@@ -51,7 +53,7 @@ export type Database = {
   __InternalSupabase: { PostgrestVersion: "13" };
   public: {
     Tables: {
-      songs: Table<SongRow, "artist" | "key" | "capo" | "transpose" | "content">;
+      songs: Table<SongRow, "artist" | "key" | "capo" | "transpose" | "content" | "youtube_url">;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
     };

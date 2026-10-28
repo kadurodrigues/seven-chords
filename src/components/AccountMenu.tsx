@@ -8,9 +8,10 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
+import { useOnline } from "@/hooks/useOnline";
 import { useTheme } from "@/hooks/useTheme";
 
 import { useAuth, type Profile } from "./AuthProvider";
@@ -335,19 +336,4 @@ function Switch({ on }: { on: boolean }) {
 
 function Separator() {
   return <div className="mx-2 my-1.5 h-px bg-stone-200 dark:bg-stone-800" />;
-}
-
-/** Whether the browser thinks it's online, following changes. */
-function useOnline(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      window.addEventListener("online", onChange);
-      window.addEventListener("offline", onChange);
-      return () => {
-        window.removeEventListener("online", onChange);
-        window.removeEventListener("offline", onChange);
-      };
-    },
-    () => navigator.onLine,
-  );
 }

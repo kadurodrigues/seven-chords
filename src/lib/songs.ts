@@ -7,7 +7,10 @@ import type { SongRow } from "./database.types";
 import { supabase } from "./supabase";
 
 export type Song = SongRow;
-export type SongFields = Pick<Song, "title" | "artist" | "key" | "capo" | "content">;
+export type SongFields = Pick<
+  Song,
+  "title" | "artist" | "key" | "capo" | "content" | "youtube_url"
+>;
 
 export const songsKey = ["songs"] as const;
 
@@ -31,7 +34,14 @@ export function useSong(id: string | undefined) {
 export function useSaveSong() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, fields }: { id?: string; fields: SongFields }) => {
+    mutationFn: async ({
+      id,
+      fields,
+    }: {
+      id?: string;
+      /** youtube_url may be left out, so saving works before its migration has run. */
+      fields: Omit<SongFields, "youtube_url"> & Partial<Pick<SongFields, "youtube_url">>;
+    }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)
         : supabase.from("songs").insert({ ...fields, transpose: 0 });

@@ -1,4 +1,4 @@
-import { Eye, FileUp, Minus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import { Eye, FileUp, Minus, MonitorPlay, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
 import {
   useMemo,
   useRef,
@@ -16,9 +16,17 @@ import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
+import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
 
-const EMPTY: SongFields = { title: "", artist: "", key: "", capo: 0, content: "" };
+const EMPTY: SongFields = {
+  title: "",
+  artist: "",
+  key: "",
+  capo: 0,
+  content: "",
+  youtube_url: "",
+};
 
 /** /songs/new and /songs/:id/edit. */
 export function SongEditor() {
@@ -51,6 +59,8 @@ function SongForm({ song }: { song?: Song }) {
         key: song.key,
         capo: song.capo,
         content: song.content,
+        // Missing until the youtube_url migration has run.
+        youtube_url: song.youtube_url ?? "",
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
@@ -60,6 +70,7 @@ function SongForm({ song }: { song?: Song }) {
 
   const parsed = useMemo(() => parseChordPro(fields.content), [fields.content]);
   const keyGuess = guessKey(parsed);
+  const video = parseYouTube(fields.youtube_url);
   const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
   // Opened from a setlist: back there, rather than to the song's own screen.
   const back = params.get("back");
@@ -141,15 +152,20 @@ function SongForm({ song }: { song?: Song }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (fields.youtube_url.trim() && !video) return;
+    const { youtube_url, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
         id: song?.id,
         fields: {
-          ...fields,
+          ...rest,
           title: fields.title.trim(),
           artist: fields.artist.trim(),
           key: fields.key.trim() || keyGuess,
+          // Left out while there's none to save or clear, so songs still save on a
+          // database without the column yet.
+          ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
         },
       })
       .catch(() => null);
@@ -285,6 +301,8 @@ function SongForm({ song }: { song?: Song }) {
             </button>
           </div>
         </div>
+
+        <YouTubeField value={fields.youtube_url} onChange={(value) => set("youtube_url", value)} />
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -438,6 +456,51 @@ function PasteHint() {
         Chords written above the lyrics are moved into place as you paste. Have a PDF chart, like
         one from Planning Center? Use Import PDF or drop it here.
       </p>
+    </div>
+  );
+}
+
+/** The song's YouTube recording: paste a link, see its thumbnail to check it's the right one. */
+function YouTubeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const video = parseYouTube(value);
+  const invalid = value.trim() !== "" && !video;
+  return (
+    <div className="mt-4">
+      <label className="flex h-11 max-w-xl items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
+        <MonitorPlay className="size-5 shrink-0 text-stone-500" aria-hidden />
+        <span className="sr-only">YouTube link</span>
+        <input
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="YouTube link to rehearse with (optional)"
+          inputMode="url"
+          maxLength={300}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? "youtube-error" : undefined}
+        />
+      </label>
+      {invalid && (
+        <p id="youtube-error" className="mt-2 px-4 text-sm text-red-600 dark:text-red-400">
+          That isn't a link to a YouTube video. Copy it from the video's Share button.
+        </p>
+      )}
+      {video && (
+        <a
+          href={watchUrl(video)}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-3 ml-1 inline-flex items-center gap-3 rounded-xl text-sm text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100"
+        >
+          <img
+            src={thumbnailUrl(video)}
+            alt=""
+            onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+            className="h-14 w-24 rounded-lg bg-stone-200 object-cover dark:bg-stone-800"
+          />
+          Check it on YouTube
+        </a>
+      )}
     </div>
   );
 }

@@ -1,9 +1,11 @@
-import { Grid2x2, Minus, Pause, Play, Plus, type LucideIcon } from "lucide-react";
+import { Grid2x2, Minus, MonitorPlay, Pause, Play, Plus, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { ChordDiagram } from "@/components/ChordDiagram";
+import { RecordingPlayer } from "@/components/RecordingPlayer";
 import { SongSheet } from "@/components/SongSheet";
 import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
+import { useOnline } from "@/hooks/useOnline";
 import { useStoredState } from "@/hooks/useStoredState";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
@@ -12,11 +14,13 @@ import { guessKey, parseChordPro, songChords, transposeSong } from "@/lib/chordp
 import { transposeChord } from "@/lib/chords";
 import type { SongRow } from "@/lib/database.types";
 import type { PlaySettings } from "@/lib/songs";
+import { parseYouTube } from "@/lib/youtube";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
 interface SongViewProps {
-  song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content">;
+  song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content"> &
+    Partial<Pick<SongRow, "youtube_url">>;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
   /** Shown after the title, e.g. the song's ⋯ menu. */
@@ -52,6 +56,9 @@ export function SongView({
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
+  const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
+  const [listening, setListening] = useState(false);
+  const online = useOnline();
 
   useWakeLock();
   useAutoScroll(
@@ -200,6 +207,30 @@ export function SongView({
             />
           </Pill>
 
+          {video && (
+            <Pill label="Recording">
+              <button
+                type="button"
+                onClick={() => setListening((l) => !l)}
+                disabled={!online && !listening}
+                aria-pressed={listening}
+                title={
+                  online
+                    ? "Play the YouTube recording"
+                    : "The recording needs an internet connection"
+                }
+                className={`flex h-10 items-center gap-2 rounded-full px-3 font-semibold transition-colors disabled:opacity-40 ${
+                  listening
+                    ? "bg-amber-500 text-stone-950"
+                    : "hover:bg-stone-200 dark:hover:bg-stone-800"
+                }`}
+              >
+                <MonitorPlay className="size-5" aria-hidden />
+                {online || listening ? "Recording" : "Offline"}
+              </button>
+            </Pill>
+          )}
+
           <Pill label="View">
             <IconButton
               icon={Grid2x2}
@@ -210,6 +241,10 @@ export function SongView({
           </Pill>
         </div>
       </nav>
+
+      {video && listening && (
+        <RecordingPlayer video={video} title={song.title} onClose={() => setListening(false)} />
+      )}
 
       {picker?.kind === "key" && (
         <Popover anchor={picker.anchor} placement="above" label="Change key" onClose={closePicker}>
