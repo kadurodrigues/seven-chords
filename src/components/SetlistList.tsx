@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { useState } from "react";
+import { Link } from "react-router";
 
 import {
   formatGigDate,
@@ -8,12 +8,12 @@ import {
   parseGigDate,
   todayIso,
   useEntries,
-  useSaveSetlist,
   useSetlists,
   type Setlist,
 } from "@/lib/setlists";
 
-import { field, primaryButton, secondaryButton } from "./ui";
+import { SetlistDialog } from "./SetlistDialog";
+import { primaryButton } from "./ui";
 
 /** The Setlists tab: upcoming gigs soonest first, then past gigs latest first. */
 export function SetlistList() {
@@ -29,15 +29,12 @@ export function SetlistList() {
 
   return (
     <section>
-      {creating ? (
-        <NewSetlistForm onCancel={() => setCreating(false)} />
-      ) : (
-        <div className="mb-4 flex justify-end">
-          <button type="button" onClick={() => setCreating(true)} className={primaryButton}>
-            <Plus className="size-5" aria-hidden /> New setlist
-          </button>
-        </div>
-      )}
+      <div className="mb-4 flex justify-end">
+        <button type="button" onClick={() => setCreating(true)} className={primaryButton}>
+          <Plus className="size-5" aria-hidden /> New setlist
+        </button>
+      </div>
+      {creating && <SetlistDialog onClose={() => setCreating(false)} />}
 
       {setlists.isPending ? (
         <p className="py-16 text-center text-stone-500">Loading setlists…</p>
@@ -46,14 +43,12 @@ export function SetlistList() {
           Couldn't load setlists: {setlists.error.message}
         </p>
       ) : all.length === 0 ? (
-        !creating && (
-          <div className="rounded-2xl border-2 border-dashed border-stone-300 px-6 py-12 text-center dark:border-stone-700">
-            <p className="mb-2 text-lg font-semibold">No setlists yet</p>
-            <p className="mx-auto max-w-sm text-stone-500 dark:text-stone-400">
-              Make one for your next gig, then add the songs you'll play in order.
-            </p>
-          </div>
-        )
+        <div className="rounded-2xl border-2 border-dashed border-stone-300 px-6 py-12 text-center dark:border-stone-700">
+          <p className="mb-2 text-lg font-semibold">No setlists yet</p>
+          <p className="mx-auto max-w-sm text-stone-500 dark:text-stone-400">
+            Make one for your next gig, then add the songs you'll play in order.
+          </p>
+        </div>
       ) : (
         <>
           <Group title="Upcoming" setlists={upcoming} songCount={songCount} />
@@ -115,58 +110,5 @@ function Group({
         })}
       </ul>
     </section>
-  );
-}
-
-function NewSetlistForm({ onCancel }: { onCancel: () => void }) {
-  const navigate = useNavigate();
-  const save = useSaveSetlist();
-  const [name, setName] = useState("");
-  const [date, setDate] = useState(todayIso());
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const saved = await save
-      .mutateAsync({ fields: { name: name.trim(), gig_date: date } })
-      .catch(() => null);
-    if (saved) navigate(`/setlists/${saved.id}`);
-  };
-
-  return (
-    <form
-      onSubmit={submit}
-      className="mb-6 rounded-xl border border-amber-500 p-4"
-      aria-label="New setlist"
-    >
-      <div className="mb-3 grid gap-3 sm:grid-cols-[2fr_1fr]">
-        <input
-          className={field}
-          placeholder="Gig name, e.g. Friday at Blue Note"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          maxLength={200}
-          autoFocus
-          aria-label="Gig name"
-        />
-        <input
-          className={field}
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-          aria-label="Gig date"
-        />
-      </div>
-      {save.error && <p className="mb-3 text-red-600 dark:text-red-400">{save.error.message}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" className={primaryButton} disabled={save.isPending}>
-          {save.isPending ? "Creating…" : "Create setlist"}
-        </button>
-      </div>
-    </form>
   );
 }
