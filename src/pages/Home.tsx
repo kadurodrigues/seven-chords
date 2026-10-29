@@ -9,14 +9,15 @@ import { SetlistList } from "@/components/SetlistList";
 import { primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
 import { useSetlists } from "@/lib/setlists";
-import { indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
+import { useLibrary } from "@/hooks/useOwned";
+import { indexLetter, matchesSearch, type Song } from "@/lib/songs";
 
 type Tab = "songs" | "setlists";
 
 export function Home() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get("tab") === "setlists" ? "setlists" : "songs";
-  const songCount = useSongs().data?.length;
+  const songCount = useLibrary().data?.length;
   const setlistCount = useSetlists().data?.length;
 
   return (
@@ -76,7 +77,7 @@ function Count({ value }: { value: number | undefined }) {
 const LETTERS_FROM = 40;
 
 function SongList() {
-  const songs = useSongs();
+  const songs = useLibrary();
   // Kept per device, so coming back from a song keeps the list where it was.
   const [search, setSearch] = useStoredState("songSearch", "");
   const [focused, setFocused] = useState(false);

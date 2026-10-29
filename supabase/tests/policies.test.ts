@@ -9,6 +9,14 @@ import { beforeAll, describe, expect, test } from "vitest";
 const MIGRATIONS = join(import.meta.dirname, "..", "migrations");
 const A = "00000000-0000-0000-0000-00000000000a";
 const B = "00000000-0000-0000-0000-00000000000b";
+/** Signed in, but nothing is shared with them. */
+const C = "00000000-0000-0000-0000-00000000000c";
+/** The email in each user's sign-in token; B's has capitals, as Google may send. */
+const EMAILS: Record<string, string> = {
+  [A]: "owner@example.com",
+  [B]: "Band@Example.com",
+  [C]: "stranger@example.com",
+};
 const SONG_A = "11111111-1111-1111-1111-111111111111";
 const SONG_B = "22222222-2222-2222-2222-222222222222";
 const SETLIST_A = "33333333-3333-3333-3333-333333333333";
@@ -25,15 +33,24 @@ const SUPABASE_STUBS = `
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
-  grant execute on function auth.uid() to anon, authenticated;
+  create function auth.jwt() returns jsonb language sql stable as $$
+    select jsonb_build_object(
+      'sub', current_setting('request.jwt.claim.sub', true),
+      'email', current_setting('request.jwt.claim.email', true)
+    )
+  $$;
+  grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
   grant usage on schema public to anon, authenticated;
-  insert into auth.users values ('${A}'), ('${B}');
+  insert into auth.users values ('${A}'), ('${B}'), ('${C}');
 `;
 
 /** Run `sql` as a role, signed in as `user` (or signed out). */
 async function as(user: string | null, sql: string, params: unknown[] = []) {
   const role = user ? "authenticated" : "anon";
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user ?? ""]);
+  await db.query("select set_config('request.jwt.claim.email', $1, false)", [
+    (user && EMAILS[user]) ?? "",
+  ]);
   await db.exec(`set role ${role}`);
   try {
     return await db.query<Record<string, unknown>>(sql, params);
@@ -129,5 +146,155 @@ describe("setlist songs", () => {
   test("deleting a song removes it from setlists", async () => {
     await as(A, "delete from public.songs where id = $1", [SONG_A]);
     expect((await as(A, "select * from public.setlist_songs")).rows).toEqual([]);
+  });
+});
+
+describe("sharing a setlist", () => {
+  const SONG = "44444444-4444-4444-4444-444444444444";
+  const PRIVATE = "55555555-5555-5555-5555-555555555555";
+  const GIG = "66666666-6666-6666-6666-666666666666";
+  const OTHER = "77777777-7777-7777-7777-777777777777";
+  const rows = async (user: string, sql: string, params: unknown[] = []) =>
+    (await as(user, sql, params)).rows;
+
+  beforeAll(async () => {
+    await as(A, "insert into public.songs (id, title, capo) values ($1, 'In the set', 2)", [SONG]);
+    await as(A, "insert into public.songs (id, title) values ($1, 'Private')", [PRIVATE]);
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Gig', '2026-11-01')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Other', '2026-11-02')",
+      [OTHER],
+    );
+    await as(
+      A,
+      "insert into public.setlist_songs (setlist_id, song_id, position) values ($1, $2, 1)",
+      [GIG, SONG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_songs (setlist_id, song_id, position) values ($1, $2, 1)",
+      [OTHER, PRIVATE],
+    );
+  });
+
+  test("nothing is shared until the owner invites", async () => {
+    expect(await rows(B, "select title from public.songs where user_id <> $1", [B])).toEqual([]);
+    expect(await rows(B, "select * from public.setlists where user_id = $1", [A])).toEqual([]);
+  });
+
+  test("only the owner can invite, by lower-case email", async () => {
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email, owner_name) values ($1, 'band@example.com', 'Ana')",
+      [GIG],
+    );
+    await expect(
+      as(
+        A,
+        "insert into public.setlist_shares (setlist_id, email) values ($1, 'Band@Example.com')",
+        [OTHER],
+      ),
+    ).rejects.toThrow(/check constraint/);
+    for (const user of [B, C])
+      await expect(
+        as(user, "insert into public.setlist_shares (setlist_id, email) values ($1, $2)", [
+          GIG,
+          EMAILS[C],
+        ]),
+      ).rejects.toThrow(/row-level security/);
+  });
+
+  test("the bandmate reads the setlist, its order and its songs, and nothing else", async () => {
+    expect(await rows(B, "select owner_name, seen_at from public.setlist_shares")).toEqual([
+      { owner_name: "Ana", seen_at: null },
+    ]);
+    expect(await rows(B, "select name from public.setlists where user_id = $1", [A])).toEqual([
+      { name: "Gig" },
+    ]);
+    expect(
+      await rows(B, "select song_id from public.setlist_songs where user_id = $1", [A]),
+    ).toEqual([{ song_id: SONG }]);
+    expect(await rows(B, "select title from public.songs where user_id = $1", [A])).toEqual([
+      { title: "In the set" },
+    ]);
+  });
+
+  test("someone else sees none of it", async () => {
+    expect(await rows(C, "select * from public.setlist_shares")).toEqual([]);
+    expect(await rows(C, "select * from public.setlists")).toEqual([]);
+    expect(await rows(C, "select * from public.songs")).toEqual([]);
+  });
+
+  test("the bandmate can't change the setlist or its songs", async () => {
+    await as(B, "update public.songs set title = 'hacked' where id = $1", [SONG]);
+    await as(B, "update public.setlists set name = 'hacked' where id = $1", [GIG]);
+    await as(B, "update public.setlist_songs set position = 9 where setlist_id = $1", [GIG]);
+    await as(B, "delete from public.setlist_songs where setlist_id = $1", [GIG]);
+    expect(await rows(A, "select title from public.songs where id = $1", [SONG])).toEqual([
+      { title: "In the set" },
+    ]);
+    expect(await rows(A, "select name from public.setlists where id = $1", [GIG])).toEqual([
+      { name: "Gig" },
+    ]);
+    expect(
+      await rows(A, "select position from public.setlist_songs where setlist_id = $1", [GIG]),
+    ).toEqual([{ position: 1 }]);
+  });
+
+  test("the bandmate can mark it seen, but not move the invite", async () => {
+    await as(B, "update public.setlist_shares set seen_at = now()");
+    expect(await rows(B, "select seen_at is not null as seen from public.setlist_shares")).toEqual([
+      { seen: true },
+    ]);
+    await expect(as(B, "update public.setlist_shares set email = $1", [EMAILS[C]])).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  test("each person's key and capo are their own", async () => {
+    await as(
+      B,
+      `insert into public.song_settings (user_id, song_id, transpose, capo) values ($1, $2, 2, 0)
+       on conflict (user_id, song_id) do update set transpose = excluded.transpose, capo = excluded.capo`,
+      [B, SONG],
+    );
+    expect(await rows(A, "select capo, transpose from public.songs where id = $1", [SONG])).toEqual(
+      [{ capo: 2, transpose: 0 }],
+    );
+    expect(await rows(A, "select * from public.song_settings")).toEqual([]);
+    await expect(
+      as(B, "insert into public.song_settings (user_id, song_id) values ($1, $2)", [A, SONG]),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  test("the bandmate can leave, and loses access", async () => {
+    await as(B, "delete from public.setlist_shares where setlist_id = $1", [GIG]);
+    expect(await rows(B, "select * from public.setlists where user_id = $1", [A])).toEqual([]);
+    expect(await rows(B, "select * from public.songs where user_id = $1", [A])).toEqual([]);
+  });
+
+  test("deleting the setlist ends its shares", async () => {
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [GIG],
+    );
+    await as(A, "delete from public.setlists where id = $1", [GIG]);
+    expect(await rows(B, "select * from public.setlist_shares")).toEqual([]);
+    expect(await rows(B, "select * from public.songs where user_id = $1", [A])).toEqual([]);
+  });
+
+  test("signed-out visitors get nothing", async () => {
+    await expect(as(null, "select * from public.setlist_shares")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(null, "select * from public.song_settings")).rejects.toThrow(
+      /permission denied/,
+    );
   });
 });

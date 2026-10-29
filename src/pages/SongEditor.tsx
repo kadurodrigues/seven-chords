@@ -29,7 +29,8 @@ import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/ch
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
 import { INTROS, introFor } from "@/lib/intro";
-import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
+import { useOwnSetlists } from "@/hooks/useOwned";
+import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
 
@@ -63,7 +64,7 @@ function SongForm({ song }: { song?: Song }) {
   const addToSetlist = useAddToSetlist();
   // Opened from a setlist's "Add new song": the new song joins that setlist too.
   const [params] = useSearchParams();
-  const setlists = useSetlists();
+  const setlists = useOwnSetlists();
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
   const { confirm, dialog } = useConfirm();

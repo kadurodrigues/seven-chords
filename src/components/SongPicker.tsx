@@ -1,7 +1,8 @@
 import { Check, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { matchesSearch, useSongs } from "@/lib/songs";
+import { useLibrary } from "@/hooks/useOwned";
+import { matchesSearch } from "@/lib/songs";
 
 import { iconButton, primaryButton } from "./ui";
 
@@ -18,7 +19,7 @@ export function SongPicker({
   onClose: () => void;
   busy: boolean;
 }) {
-  const songs = useSongs();
+  const songs = useLibrary();
   const [search, setSearch] = useState("");
   // In the order they were ticked, which is the order they're added in.
   const [picked, setPicked] = useState<string[]>([]);

@@ -12,14 +12,8 @@ import {
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import {
-  gigWhen,
-  parseGigDate,
-  todayIso,
-  useAddToSetlist,
-  useEntries,
-  useSetlists,
-} from "@/lib/setlists";
+import { useOwnSetlists } from "@/hooks/useOwned";
+import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/lib/setlists";
 import { useDeleteSong, type Song } from "@/lib/songs";
 
 import { useConfirm } from "./ConfirmDialog";
@@ -152,7 +146,7 @@ function SetlistChoices({
   onBack: () => void;
   onDone: () => void;
 }) {
-  const setlists = useSetlists();
+  const setlists = useOwnSetlists();
   const entries = useEntries();
   const add = useAddToSetlist();
   const [added, setAdded] = useState<string | null>(null);
