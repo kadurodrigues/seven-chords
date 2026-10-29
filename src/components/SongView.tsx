@@ -21,7 +21,7 @@ const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
 interface SongViewProps {
   song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content"> &
-    Partial<Pick<SongRow, "youtube_url" | "chart_capo" | "intro" | "intro_note">>;
+    Partial<Pick<SongRow, "youtube_url" | "chart_capo" | "intro">>;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
   /** Shown after the title, e.g. the song's ⋯ menu. */
@@ -103,15 +103,8 @@ export function SongView({
             >
               {capo > 0 ? `Capo ${capo}` : "Add capo"}
             </button>
+            <IntroBadge intro={song.intro} />
           </p>
-          {song.intro && (
-            <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <IntroBadge intro={song.intro} />
-              {song.intro_note && (
-                <span className="text-stone-600 dark:text-stone-300">{song.intro_note}</span>
-              )}
-            </p>
-          )}
         </div>
         {actions}
       </header>
