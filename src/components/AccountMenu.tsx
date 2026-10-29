@@ -9,6 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { createPortal } from "react-dom";
 
 import { useOnline } from "@/hooks/useOnline";
@@ -25,6 +26,7 @@ import { primaryButton, secondaryButton } from "./ui";
  */
 export function AccountMenu() {
   const { profile, borrowedUntil, signOut, signOutOtherDevices } = useAuth();
+  const navigate = useNavigate();
   const { theme, toggle } = useTheme();
   const online = useOnline();
   const [open, setOpen] = useState(false);
@@ -149,7 +151,15 @@ export function AccountMenu() {
             <MenuItem icon={MonitorSmartphone} onClick={() => void signOutOthers()}>
               Sign out of other devices
             </MenuItem>
-            <MenuItem icon={LogOut} onClick={() => void signOut()}>
+            <MenuItem
+              icon={LogOut}
+              onClick={() => {
+                // Home first, so signing back in starts there rather than on this page.
+                // (Being signed out any other way still returns to where you were.)
+                navigate("/", { replace: true });
+                void signOut();
+              }}
+            >
               Sign out
             </MenuItem>
           </div>
