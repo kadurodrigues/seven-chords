@@ -2,9 +2,17 @@ import { Check, CircleCheck, Clock, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { Setlist } from "@/lib/setlists";
-import { looksLikeEmail, normalizeEmail, useInvite, useRemoveShare, useShares } from "@/lib/shares";
+import {
+  looksLikeEmail,
+  normalizeEmail,
+  useInvite,
+  useRemoveShare,
+  useShares,
+  type Share,
+} from "@/lib/shares";
 
 import { useAuth } from "./AuthProvider";
+import { useConfirm } from "./ConfirmDialog";
 import { field, iconButton, primaryButton } from "./ui";
 
 /** Who a setlist is shared with: add a bandmate by email, or take someone off. */
@@ -13,6 +21,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
   const shares = useShares();
   const invite = useInvite();
   const remove = useRemoveShare();
+  const { confirm, dialog } = useConfirm();
   const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   /** The email just shared with, confirmed under the field until the next one is typed. */
@@ -41,11 +50,24 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
     setSharedWith(address);
   };
 
+  const stopSharing = async (share: Share) => {
+    const confirmed = await confirm({
+      title: `Stop sharing with ${share.email}?`,
+      message: `They won't see “${setlist.name}” anymore. You can share it with them again later.`,
+      confirmLabel: "Stop sharing",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setSharedWith(null);
+    remove.mutate({ share, leaving: false });
+  };
+
+  // Escape closes the confirmation first, when it's open.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && !dialog && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [dialog, onClose]);
 
   const error = problem ?? invite.error?.message ?? remove.error?.message;
 
@@ -141,15 +163,11 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
-                      setSharedWith(null);
-                      remove.mutate({ share, leaving: false });
-                    }}
-                    className={iconButton}
-                    aria-label={`Stop sharing with ${share.email}`}
-                    title="Stop sharing"
+                    onClick={() => stopSharing(share)}
+                    className="min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-stone-500 hover:bg-red-50 hover:text-red-600 dark:text-stone-400 dark:hover:bg-red-950 dark:hover:text-red-400"
+                    aria-label={`Remove ${share.email}`}
                   >
-                    <X className="size-5" aria-hidden />
+                    Remove
                   </button>
                 </li>
               ))}
@@ -157,6 +175,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
           </section>
         )}
       </div>
+      {dialog}
     </div>
   );
 }
