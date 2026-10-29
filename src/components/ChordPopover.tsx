@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { ChordDiagram } from "./ChordDiagram";
 
@@ -62,7 +63,10 @@ export function ChordPopover({ anchor, onClose }: { anchor: ChordAnchor; onClose
     };
   }, [anchor.pinned, onClose]);
 
-  return (
+  // On the body rather than in the sheet: as the sheet's first child it took
+  // `first:` styles from the opening section, moving the whole lyric down and out
+  // from under the mouse, which closed it again, over and over.
+  return createPortal(
     <div
       ref={ref}
       role="dialog"
@@ -80,6 +84,7 @@ export function ChordPopover({ anchor, onClose }: { anchor: ChordAnchor; onClose
           style={{ left: position.arrow }}
         />
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
