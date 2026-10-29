@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -15,6 +15,7 @@ import { useUserId } from "@/hooks/useOwned";
 import { useShares, type Share } from "@/lib/shares";
 
 import { SetlistDialog } from "./SetlistDialog";
+import { ShareDialog } from "./ShareDialog";
 import { primaryButton } from "./ui";
 
 /** The Setlists tab: upcoming gigs soonest first, then past gigs latest first. */
@@ -24,6 +25,7 @@ export function SetlistList() {
   const shares = useShares();
   const me = useUserId();
   const [creating, setCreating] = useState(false);
+  const [sharing, setSharing] = useState<Setlist | null>(null);
 
   const today = todayIso();
   const all = setlists.data ?? [];
@@ -39,6 +41,8 @@ export function SetlistList() {
   const shareFor = (id: string) =>
     shares.data?.find((s) => s.setlist_id === id && s.owner_id !== me);
   const songCount = (id: string) => entries.data?.filter((e) => e.setlist_id === id).length ?? 0;
+  const sharedCount = (id: string) => shares.data?.filter((s) => s.setlist_id === id).length ?? 0;
+  const share = { onShare: setSharing, sharedCount };
 
   return (
     <section>
@@ -48,6 +52,7 @@ export function SetlistList() {
         </button>
       </div>
       {creating && <SetlistDialog onClose={() => setCreating(false)} />}
+      {sharing && <ShareDialog setlist={sharing} onClose={() => setSharing(null)} />}
 
       {setlists.isPending ? (
         <p className="py-16 text-center text-stone-500">Loading setlists…</p>
@@ -70,8 +75,8 @@ export function SetlistList() {
             songCount={songCount}
             shareFor={shareFor}
           />
-          <Group title="Upcoming" setlists={upcoming} songCount={songCount} />
-          <Group title="Past" setlists={past} songCount={songCount} />
+          <Group title="Upcoming" setlists={upcoming} songCount={songCount} {...share} />
+          <Group title="Past" setlists={past} songCount={songCount} {...share} />
         </>
       )}
     </section>
@@ -83,12 +88,17 @@ function Group({
   setlists,
   songCount,
   shareFor,
+  onShare,
+  sharedCount,
 }: {
   title: string;
   setlists: Setlist[];
   songCount: (id: string) => number;
   /** For setlists shared with you: who shared it, and whether it's new. */
   shareFor?: (id: string) => Share | undefined;
+  /** For your own setlists: opens the share dialog, with how many have it. */
+  onShare?: (setlist: Setlist) => void;
+  sharedCount?: (id: string) => number;
 }) {
   if (setlists.length === 0) return null;
   return (
@@ -102,10 +112,10 @@ function Group({
           const share = shareFor?.(setlist.id);
           const isNew = Boolean(share && !share.seen_at);
           return (
-            <li key={setlist.id}>
+            <li key={setlist.id} className="-mx-2 flex items-center gap-1">
               <Link
                 to={`/setlists/${setlist.id}`}
-                className="-mx-2 flex min-h-16 items-center gap-4 rounded-xl px-2 py-2 hover:bg-stone-50 dark:hover:bg-stone-900"
+                className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-xl px-2 py-2 hover:bg-stone-50 dark:hover:bg-stone-900"
               >
                 {/* The gig date as a calendar tile, as the song list shows keys. */}
                 <span
@@ -137,10 +147,41 @@ function Group({
                   </span>
                 </span>
               </Link>
+              {onShare && (
+                <SharedButton
+                  count={sharedCount?.(setlist.id) ?? 0}
+                  name={setlist.name}
+                  onClick={() => onShare(setlist)}
+                />
+              )}
             </li>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+/** Opens the share dialog from the list; shows how many bandmates have the setlist. */
+function SharedButton({
+  count,
+  name,
+  onClick,
+}: {
+  count: number;
+  name: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 active:bg-stone-200 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
+      aria-label={count > 0 ? `Share ${name}, shared with ${count}` : `Share ${name}`}
+      title="Share with bandmates"
+    >
+      <UserPlus className="size-5" aria-hidden />
+      {count > 0 && <span className="text-sm font-semibold tabular-nums">{count}</span>}
+    </button>
   );
 }
