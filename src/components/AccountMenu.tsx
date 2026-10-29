@@ -298,19 +298,20 @@ function PasswordDialog({
   );
 }
 
+/** Never squeezed by a long name or email beside it. */
 function ProfileAvatar({ profile, className }: { profile: Profile | null; className: string }) {
   if (profile?.avatarUrl)
     return (
       <img
         src={profile.avatarUrl}
         alt=""
-        className={`${className} rounded-full object-cover`}
+        className={`${className} shrink-0 rounded-full object-cover`}
         referrerPolicy="no-referrer"
       />
     );
   return (
     <span
-      className={`${className} flex items-center justify-center rounded-full bg-stone-200 text-stone-500 dark:bg-stone-800`}
+      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-stone-200 text-stone-500 dark:bg-stone-800`}
     >
       <UserRound className="size-1/2" aria-hidden />
     </span>
