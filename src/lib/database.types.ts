@@ -40,6 +40,29 @@ export type SetlistSongRow = {
   created_at: string;
 };
 
+/** A bandmate invited to a setlist, by the email they sign in with. */
+export type SetlistShareRow = {
+  id: string;
+  setlist_id: string;
+  owner_id: string;
+  /** Lower-case. */
+  email: string;
+  /** The owner's name as the bandmate sees it, copied when inviting. */
+  owner_name: string;
+  created_at: string;
+  /** When the bandmate first opened it; null while it's new to them. */
+  seen_at: string | null;
+};
+
+/** A bandmate's own key and capo for a song shared with them. */
+export type SongSettingsRow = {
+  user_id: string;
+  song_id: string;
+  transpose: number;
+  capo: number;
+  updated_at: string;
+};
+
 type Generated = "id" | "user_id" | "created_at" | "updated_at";
 
 /** Required columns as in Row; columns with database defaults are optional. */
@@ -64,6 +87,8 @@ export type Database = {
       >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
+      setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
+      song_settings: Table<SongSettingsRow, "transpose" | "capo">;
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };

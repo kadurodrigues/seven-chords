@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { SongRow } from "./database.types";
+import type { SongRow, SongSettingsRow } from "./database.types";
 import { supabase } from "./supabase";
 
 export type Song = SongRow;
@@ -90,6 +90,43 @@ export function useSavePlaySettings() {
         songs.map((s) => (s.id === id ? { ...s, ...settings } : s)),
       );
     },
+  });
+}
+
+export const songSettingsKey = ["song_settings"] as const;
+
+/**
+ * Your own key and capo for songs bandmates shared with you. Before the sharing
+ * migration has run it fails, and shared songs open with the owner's settings.
+ */
+export function useSongSettings() {
+  return useQuery({
+    queryKey: songSettingsKey,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("song_settings").select("*");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+/** Saves your key and capo for a shared song, leaving the owner's untouched. */
+export function useSaveSongSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      row: Pick<SongSettingsRow, "user_id" | "song_id" | "transpose" | "capo">,
+    ) => {
+      const { error } = await supabase
+        .from("song_settings")
+        .upsert(row, { onConflict: "user_id,song_id" });
+      if (error) throw error;
+    },
+    onMutate: (row) =>
+      queryClient.setQueryData<SongSettingsRow[]>(songSettingsKey, (rows = []) => [
+        ...rows.filter((r) => r.song_id !== row.song_id),
+        { ...row, updated_at: new Date().toISOString() },
+      ]),
   });
 }
 

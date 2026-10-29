@@ -3,12 +3,15 @@ import { Link, useParams } from "react-router";
 import { HeaderBack } from "@/components/AppHeader";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
-import { useSavePlaySettings, useSong } from "@/lib/songs";
+import { useUserId } from "@/hooks/useOwned";
+import { usePlaySettings } from "@/hooks/usePlaySettings";
+import { useSong } from "@/lib/songs";
 
 export function SongPage() {
   const { id } = useParams();
   const { data: song, isPending } = useSong(id);
-  const savePlaySettings = useSavePlaySettings();
+  const { playable, save } = usePlaySettings();
+  const me = useUserId();
 
   if (!song) return <NotFound loading={isPending} />;
 
@@ -16,10 +19,11 @@ export function SongPage() {
     <>
       <HeaderBack to="/" label="Songs" />
       <SongView
-        song={song}
+        song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
-        onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
-        actions={<SongActions song={song} place="song" afterDelete="/" />}
+        onPlaySettingsChange={(settings) => save(song, settings)}
+        // A bandmate's song can be played but not edited.
+        actions={song.user_id === me && <SongActions song={song} place="song" afterDelete="/" />}
       />
     </>
   );

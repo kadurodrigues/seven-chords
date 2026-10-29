@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Link, Outlet, useMatch } from "react-router";
 
 import { AccountMenu } from "./AccountMenu";
+import { SharedNotice } from "./SharedNotice";
 
 /** Height of the header, also read by the song screen's sticky chord panel. */
 export const HEADER_HEIGHT = "4.2rem";
@@ -37,6 +38,7 @@ export function AppLayout() {
     <Slots.Provider value={slots}>
       <AppHeader hidden={hidden} wide={reading} backRef={setBack} actionsRef={setActions} />
       <Outlet />
+      <SharedNotice />
     </Slots.Provider>
   );
 }

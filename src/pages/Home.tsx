@@ -9,7 +9,8 @@ import { SetlistList } from "@/components/SetlistList";
 import { primaryButton } from "@/components/ui";
 import { useStoredState } from "@/hooks/useStoredState";
 import { useSetlists } from "@/lib/setlists";
-import { useLibrary } from "@/hooks/useOwned";
+import { useLibrary, useUserId } from "@/hooks/useOwned";
+import { useShares } from "@/lib/shares";
 import { indexLetter, matchesSearch, type Song } from "@/lib/songs";
 
 type Tab = "songs" | "setlists";
@@ -19,6 +20,9 @@ export function Home() {
   const tab: Tab = params.get("tab") === "setlists" ? "setlists" : "songs";
   const songCount = useLibrary().data?.length;
   const setlistCount = useSetlists().data?.length;
+  const me = useUserId();
+  // A setlist a bandmate shared that you haven't opened yet.
+  const newShare = useShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
 
   return (
     <main className="mx-auto max-w-3xl px-5 pt-6 pb-10">
@@ -35,6 +39,14 @@ export function Home() {
         >
           <ListMusic className="size-5" aria-hidden /> Setlists
           <Count value={setlistCount} />
+          {newShare && (
+            <span
+              className="size-2.5 rounded-full bg-amber-500"
+              title="A setlist was shared with you"
+            >
+              <span className="sr-only">, new shared setlist</span>
+            </span>
+          )}
         </TabButton>
       </nav>
 

@@ -28,7 +28,12 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
 4. Sign in once, then turn off "Allow new users to sign up" so no one else can create
    an account.
    For signing in on borrowed devices without Google, keep the Email provider enabled
-   (same page as Google); the password itself is set from the app's account menu.
+   (same page as Google), with "Confirm email" on; the password itself is set from the
+   app's account menu.
+   To share setlists with bandmates, add each one in Authentication → Users → Add user →
+   Create new user, with the email they use for Google and "Auto Confirm User" ticked
+   (any password; they won't need it). Their first Google sign-in then joins that
+   account, and what you share with that email shows up for them.
 5. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
 
 ## Deploying

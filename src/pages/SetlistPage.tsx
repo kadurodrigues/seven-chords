@@ -3,18 +3,22 @@ import {
   ArrowUp,
   Library,
   ListOrdered,
+  LogOut,
   Pencil,
   Play,
   Plus,
+  UserPlus,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import { SetlistDialog } from "@/components/SetlistDialog";
 import { SongPicker } from "@/components/SongPicker";
-import { HeaderBack } from "@/components/AppHeader";
+import { HeaderActions, HeaderBack } from "@/components/AppHeader";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { ShareDialog } from "@/components/ShareDialog";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { iconButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -27,6 +31,9 @@ import {
   useRemoveFromSetlist,
   useSetlist,
 } from "@/lib/setlists";
+import { useUserId } from "@/hooks/useOwned";
+import { usePlaySettings } from "@/hooks/usePlaySettings";
+import { useMarkShareSeen, useRemoveShare, useShares } from "@/lib/shares";
 import { useSongs } from "@/lib/songs";
 
 export function SetlistPage() {
@@ -39,6 +46,26 @@ export function SetlistPage() {
   const [editing, setEditing] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const navigate = useNavigate();
+  const me = useUserId();
+  const shares = useShares();
+  const markSeen = useMarkShareSeen();
+  const leave = useRemoveShare();
+  const { playable } = usePlaySettings();
+  const { confirm, dialog } = useConfirm();
+
+  // A bandmate's setlist is view only; `shared` is their invite to it.
+  const mine = setlist?.user_id === me;
+  const shared = mine ? undefined : shares.data?.find((s) => s.setlist_id === id);
+  const sharedWith = mine ? (shares.data?.filter((s) => s.setlist_id === id).length ?? 0) : 0;
+
+  // Opening it is what makes a shared setlist no longer new.
+  const unseen = shared && !shared.seen_at ? shared.id : null;
+  const { mutate: markShareSeen } = markSeen;
+  useEffect(() => {
+    if (unseen) markShareSeen(unseen);
+  }, [unseen, markShareSeen]);
 
   if (!setlist)
     return (
@@ -58,25 +85,62 @@ export function SetlistPage() {
 
   const songById = new Map(songs.data?.map((song) => [song.id, song]));
   const when = gigWhen(setlist.gig_date);
-  const error = add.error ?? remove.error ?? move.error;
+  const error = add.error ?? remove.error ?? move.error ?? leave.error;
+  const owner = shared?.owner_name || "a bandmate";
+
+  const leaveSetlist = async () => {
+    if (!shared) return;
+    const confirmed = await confirm({
+      title: `Leave “${setlist.name}”?`,
+      message: `It's removed from your setlists. ${owner} can share it with you again.`,
+      confirmLabel: "Leave setlist",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    const left = await leave.mutateAsync({ share: shared, leaving: true }).then(
+      () => true,
+      () => false,
+    );
+    if (left) navigate("/?tab=setlists", { replace: true });
+  };
 
   return (
     <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
       <HeaderBack to="/?tab=setlists" label="Setlists" />
       {editing && <SetlistDialog setlist={setlist} onClose={() => setEditing(false)} />}
+      {sharing && <ShareDialog setlist={setlist} onClose={() => setSharing(false)} />}
+      {dialog}
+      {mine && (
+        <HeaderActions>
+          <button
+            type="button"
+            onClick={() => setSharing(true)}
+            className="flex min-h-11 items-center gap-2 rounded-full px-3.5 font-semibold text-stone-700 hover:bg-stone-100 active:bg-stone-200 dark:text-stone-200 dark:hover:bg-stone-800"
+            title="Share with bandmates"
+          >
+            <UserPlus className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
+            Share
+            {sharedWith > 0 && (
+              <span className="font-normal text-stone-400 tabular-nums">{sharedWith}</span>
+            )}
+          </button>
+        </HeaderActions>
+      )}
 
       <header className="mb-10">
         <div className="flex items-start gap-1">
           <h1 className="min-w-0 pt-1 text-3xl leading-tight font-bold">{setlist.name}</h1>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className={`${iconButton} text-stone-500!`}
-            aria-label="Edit setlist details"
-            title="Edit setlist details"
-          >
-            <Pencil className="size-5" aria-hidden />
-          </button>
+          {mine && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className={`${iconButton} text-stone-500!`}
+              aria-label="Edit setlist details"
+              title="Edit setlist details"
+            >
+              <Pencil className="size-5" aria-hidden />
+            </button>
+          )}
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-600 dark:text-stone-300">
           {parseGigDate(setlist.gig_date).toLocaleDateString(undefined, {
@@ -95,9 +159,26 @@ export function SetlistPage() {
             {when}
           </span>
         </p>
+        {!mine && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-stone-500 dark:text-stone-400">
+            Shared by {owner}, view only
+            <button
+              type="button"
+              onClick={leaveSetlist}
+              disabled={!shared || leave.isPending}
+              className="flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
+            >
+              <LogOut className="size-4" aria-hidden /> Leave
+            </button>
+          </p>
+        )}
       </header>
 
-      {entries.length === 0 ? (
+      {entries.length === 0 && !mine ? (
+        <p className="py-10 text-center text-stone-500 dark:text-stone-400">
+          No songs in this setlist yet.
+        </p>
+      ) : entries.length === 0 ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <StartTile
             icon={Library}
@@ -118,24 +199,27 @@ export function SetlistPage() {
             <h2 className="font-semibold text-stone-500 dark:text-stone-400">
               {entries.length === 1 ? "1 song" : `${entries.length} songs`}
             </h2>
-            <button
-              type="button"
-              onClick={() => setReordering((r) => !r)}
-              aria-pressed={reordering}
-              className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${
-                reordering
-                  ? "bg-amber-500 text-stone-950"
-                  : "text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
-              }`}
-            >
-              <ListOrdered className="size-4" aria-hidden />
-              {reordering ? "Done" : "Reorder"}
-            </button>
+            {mine && (
+              <button
+                type="button"
+                onClick={() => setReordering((r) => !r)}
+                aria-pressed={reordering}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${
+                  reordering
+                    ? "bg-amber-500 text-stone-950"
+                    : "text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+                }`}
+              >
+                <ListOrdered className="size-4" aria-hidden />
+                {reordering ? "Done" : "Reorder"}
+              </button>
+            )}
           </div>
 
           <ol>
             {entries.map((entry, index) => {
-              const song = songById.get(entry.song_id);
+              const found = songById.get(entry.song_id);
+              const song = found && playable(found);
               const title = song?.title ?? "Loading…";
               const moveTo = (direction: -1 | 1) => {
                 const position = positionForMove(entries, index, direction);
@@ -154,7 +238,7 @@ export function SetlistPage() {
                     to={reordering ? undefined : `/setlists/${setlist.id}/play/${index + 1}`}
                     leading={order}
                     trailing={
-                      !reordering ? (
+                      !mine ? undefined : !reordering ? (
                         song && (
                           <SongActions
                             song={song}
@@ -208,25 +292,29 @@ export function SetlistPage() {
           {/* Adding on the left, playing on the right; on a phone the add buttons
               keep only their icons so the bar stays on one line. */}
           <div className="mx-auto flex max-w-3xl items-center gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              onClick={() => setPicking(true)}
-              className={secondaryButton}
-              aria-label="Add from library"
-              title="Add from library"
-            >
-              <Library className="size-5" aria-hidden />
-              <span className="hidden sm:inline">Add from library</span>
-            </button>
-            <Link
-              to={`/songs/new?setlist=${setlist.id}`}
-              className={secondaryButton}
-              aria-label="Add new song"
-              title="Add new song"
-            >
-              <Plus className="size-5" aria-hidden />
-              <span className="hidden sm:inline">Add new song</span>
-            </Link>
+            {mine && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPicking(true)}
+                  className={secondaryButton}
+                  aria-label="Add from library"
+                  title="Add from library"
+                >
+                  <Library className="size-5" aria-hidden />
+                  <span className="hidden sm:inline">Add from library</span>
+                </button>
+                <Link
+                  to={`/songs/new?setlist=${setlist.id}`}
+                  className={secondaryButton}
+                  aria-label="Add new song"
+                  title="Add new song"
+                >
+                  <Plus className="size-5" aria-hidden />
+                  <span className="hidden sm:inline">Add new song</span>
+                </Link>
+              </>
+            )}
             <Link
               to={`/setlists/${setlist.id}/play/1`}
               className={`${primaryButton} ml-auto text-lg`}

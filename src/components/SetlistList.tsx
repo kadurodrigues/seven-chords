@@ -11,6 +11,8 @@ import {
   useSetlists,
   type Setlist,
 } from "@/lib/setlists";
+import { useUserId } from "@/hooks/useOwned";
+import { useShares, type Share } from "@/lib/shares";
 
 import { SetlistDialog } from "./SetlistDialog";
 import { primaryButton } from "./ui";
@@ -19,12 +21,23 @@ import { primaryButton } from "./ui";
 export function SetlistList() {
   const setlists = useSetlists();
   const entries = useEntries();
+  const shares = useShares();
+  const me = useUserId();
   const [creating, setCreating] = useState(false);
 
   const today = todayIso();
   const all = setlists.data ?? [];
-  const upcoming = all.filter((s) => s.gig_date >= today).reverse();
-  const past = all.filter((s) => s.gig_date < today);
+  const own = all.filter((s) => s.user_id === me);
+  const upcoming = own.filter((s) => s.gig_date >= today).reverse();
+  const past = own.filter((s) => s.gig_date < today);
+  // Bandmates' setlists: upcoming gigs soonest first, then past ones.
+  const others = all.filter((s) => s.user_id !== me);
+  const sharedWithMe = [
+    ...others.filter((s) => s.gig_date >= today).reverse(),
+    ...others.filter((s) => s.gig_date < today),
+  ];
+  const shareFor = (id: string) =>
+    shares.data?.find((s) => s.setlist_id === id && s.owner_id !== me);
   const songCount = (id: string) => entries.data?.filter((e) => e.setlist_id === id).length ?? 0;
 
   return (
@@ -51,6 +64,12 @@ export function SetlistList() {
         </div>
       ) : (
         <>
+          <Group
+            title="Shared with me"
+            setlists={sharedWithMe}
+            songCount={songCount}
+            shareFor={shareFor}
+          />
           <Group title="Upcoming" setlists={upcoming} songCount={songCount} />
           <Group title="Past" setlists={past} songCount={songCount} />
         </>
@@ -63,10 +82,13 @@ function Group({
   title,
   setlists,
   songCount,
+  shareFor,
 }: {
   title: string;
   setlists: Setlist[];
   songCount: (id: string) => number;
+  /** For setlists shared with you: who shared it, and whether it's new. */
+  shareFor?: (id: string) => Share | undefined;
 }) {
   if (setlists.length === 0) return null;
   return (
@@ -77,6 +99,8 @@ function Group({
           const count = songCount(setlist.id);
           const date = parseGigDate(setlist.gig_date);
           const when = gigWhen(setlist.gig_date);
+          const share = shareFor?.(setlist.id);
+          const isNew = Boolean(share && !share.seen_at);
           return (
             <li key={setlist.id}>
               <Link
@@ -98,10 +122,18 @@ function Group({
                   <span className="mt-0.5 text-lg font-bold">{date.getDate()}</span>
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-lg font-semibold">{setlist.name}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-lg font-semibold">{setlist.name}</span>
+                    {isNew && (
+                      <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-stone-950">
+                        New
+                      </span>
+                    )}
+                  </span>
                   <span className="block truncate text-stone-500 dark:text-stone-400">
                     {when === "Played" ? formatGigDate(setlist.gig_date) : when},{" "}
                     {count === 1 ? "1 song" : `${count} songs`}
+                    {shareFor && `, from ${share?.owner_name || "a bandmate"}`}
                   </span>
                 </span>
               </Link>

@@ -8,7 +8,9 @@ import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
 import { useSetlist } from "@/lib/setlists";
-import { useSavePlaySettings, useSongs } from "@/lib/songs";
+import { useUserId } from "@/hooks/useOwned";
+import { usePlaySettings } from "@/hooks/usePlaySettings";
+import { useSongs } from "@/lib/songs";
 
 /** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
 export function SetlistPlay() {
@@ -16,7 +18,8 @@ export function SetlistPlay() {
   const navigate = useNavigate();
   const { setlist, entries, isPending } = useSetlist(id);
   const songs = useSongs();
-  const savePlaySettings = useSavePlaySettings();
+  const { playable, save } = usePlaySettings();
+  const me = useUserId();
 
   const index = Number(number) - 1;
   const entry = entries[index];
@@ -77,18 +80,21 @@ export function SetlistPlay() {
       </HeaderActions>
       <SongView
         key={entry.id}
-        song={song}
+        song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
-        onPlaySettingsChange={(settings) => savePlaySettings.mutate({ id: song.id, settings })}
+        onPlaySettingsChange={(settings) => save(song, settings)}
         onNext={onNext}
         onPrevious={onPrevious}
+        // A bandmate's song can be played but not edited.
         actions={
-          <SongActions
-            song={song}
-            place="song"
-            afterDelete={base}
-            returnTo={`${base}/play/${index + 1}`}
-          />
+          song.user_id === me && (
+            <SongActions
+              song={song}
+              place="song"
+              afterDelete={base}
+              returnTo={`${base}/play/${index + 1}`}
+            />
+          )
         }
         footer={
           <div className="mt-10 mb-4">
