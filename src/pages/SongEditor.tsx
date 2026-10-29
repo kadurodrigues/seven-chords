@@ -96,7 +96,7 @@ function SongForm({ song }: { song?: Song }) {
   const back = params.get("back");
   const returnTo = back?.startsWith("/") && !back.startsWith("//") ? back : null;
   const backTo =
-    returnTo ?? (song ? `/songs/${song.id}` : setlist ? `/setlists/${setlist.id}` : "/");
+    returnTo ?? (song ? `/songs/${song.id}` : setlist ? `/setlists/${setlist.id}` : "/?tab=songs");
 
   const set = <K extends keyof SongFields>(name: K, value: SongFields[K]) =>
     setFields((f) => ({ ...f, [name]: value }));
@@ -236,7 +236,7 @@ function SongForm({ song }: { song?: Song }) {
       () => true,
       () => false,
     );
-    if (deleted) navigate("/", { replace: true });
+    if (deleted) navigate("/?tab=songs", { replace: true });
   };
 
   const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";

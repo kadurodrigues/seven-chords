@@ -43,7 +43,7 @@ export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose
       () => true,
       () => false,
     );
-    if (deleted) navigate("/?tab=setlists", { replace: true });
+    if (deleted) navigate("/", { replace: true });
   };
 
   const error = save.error ?? destroy.error;

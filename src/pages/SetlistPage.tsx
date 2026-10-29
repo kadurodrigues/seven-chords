@@ -75,7 +75,7 @@ export function SetlistPage() {
         ) : (
           <>
             <p className="mb-4">This setlist doesn't exist, or it was deleted.</p>
-            <Link to="/?tab=setlists" className="font-semibold text-amber-600 underline">
+            <Link to="/" className="font-semibold text-amber-600 underline">
               Back to setlists
             </Link>
           </>
@@ -101,12 +101,12 @@ export function SetlistPage() {
       () => true,
       () => false,
     );
-    if (left) navigate("/?tab=setlists", { replace: true });
+    if (left) navigate("/", { replace: true });
   };
 
   return (
     <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
-      <HeaderBack to="/?tab=setlists" label="Setlists" />
+      <HeaderBack to="/" label="Setlists" />
       {editing && <SetlistDialog setlist={setlist} onClose={() => setEditing(false)} />}
       {sharing && <ShareDialog setlist={setlist} onClose={() => setSharing(false)} />}
       {dialog}

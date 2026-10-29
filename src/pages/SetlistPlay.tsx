@@ -45,7 +45,7 @@ export function SetlistPlay() {
 
   if (isPending || songs.isPending)
     return <p className="py-16 text-center text-stone-500">Loading…</p>;
-  if (!setlist) return <Navigate to="/?tab=setlists" replace />;
+  if (!setlist) return <Navigate to="/" replace />;
   if (!entry || !song) return <Navigate to={base} replace />;
 
   return (

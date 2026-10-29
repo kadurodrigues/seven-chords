@@ -184,7 +184,7 @@ function SetlistChoices({
       <div className="max-h-72 overflow-y-auto">
         {ordered.length === 0 && (
           <Link
-            to="/?tab=setlists"
+            to="/"
             onClick={onDone}
             className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-stone-100 dark:hover:bg-stone-800"
           >

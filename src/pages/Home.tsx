@@ -17,7 +17,8 @@ type Tab = "songs" | "setlists";
 
 export function Home() {
   const [params, setParams] = useSearchParams();
-  const tab: Tab = params.get("tab") === "setlists" ? "setlists" : "songs";
+  // Setlists first: most visits are to play the next gig.
+  const tab: Tab = params.get("tab") === "songs" ? "songs" : "setlists";
   const songCount = useLibrary().data?.length;
   const setlistCount = useSetlists().data?.length;
   const me = useUserId();
@@ -29,14 +30,7 @@ export function Home() {
       <NextGig />
 
       <nav className="mb-5 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-900">
-        <TabButton active={tab === "songs"} onClick={() => setParams({}, { replace: true })}>
-          <Music className="size-5" aria-hidden /> Songs
-          <Count value={songCount} />
-        </TabButton>
-        <TabButton
-          active={tab === "setlists"}
-          onClick={() => setParams({ tab: "setlists" }, { replace: true })}
-        >
+        <TabButton active={tab === "setlists"} onClick={() => setParams({}, { replace: true })}>
           <ListMusic className="size-5" aria-hidden /> Setlists
           <Count value={setlistCount} />
           {newShare && (
@@ -47,6 +41,13 @@ export function Home() {
               <span className="sr-only">, new shared setlist</span>
             </span>
           )}
+        </TabButton>
+        <TabButton
+          active={tab === "songs"}
+          onClick={() => setParams({ tab: "songs" }, { replace: true })}
+        >
+          <Music className="size-5" aria-hidden /> Songs
+          <Count value={songCount} />
         </TabButton>
       </nav>
 

@@ -17,13 +17,15 @@ export function SongPage() {
 
   return (
     <>
-      <HeaderBack to="/" label="Songs" />
+      <HeaderBack to="/?tab=songs" label="Songs" />
       <SongView
         song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
         // A bandmate's song can be played but not edited.
-        actions={song.user_id === me && <SongActions song={song} place="song" afterDelete="/" />}
+        actions={
+          song.user_id === me && <SongActions song={song} place="song" afterDelete="/?tab=songs" />
+        }
       />
     </>
   );
@@ -37,7 +39,7 @@ function NotFound({ loading }: { loading: boolean }) {
       ) : (
         <>
           <p className="mb-4">This song doesn't exist, or it was deleted.</p>
-          <Link to="/" className="font-semibold text-amber-600 underline">
+          <Link to="/?tab=songs" className="font-semibold text-amber-600 underline">
             Back to songs
           </Link>
         </>
