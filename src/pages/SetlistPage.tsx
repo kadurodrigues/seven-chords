@@ -141,6 +141,16 @@ export function SetlistPage() {
               <Pencil className="size-5" aria-hidden />
             </button>
           )}
+          {!mine && (
+            <button
+              type="button"
+              onClick={leaveSetlist}
+              disabled={!shared || leave.isPending}
+              className="-mr-2 ml-auto flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
+            >
+              <LogOut className="size-5" aria-hidden /> Leave
+            </button>
+          )}
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-600 dark:text-stone-300">
           {parseGigDate(setlist.gig_date).toLocaleDateString(undefined, {
@@ -160,17 +170,7 @@ export function SetlistPage() {
           </span>
         </p>
         {!mine && (
-          <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-stone-500 dark:text-stone-400">
-            Shared by {owner}, view only
-            <button
-              type="button"
-              onClick={leaveSetlist}
-              disabled={!shared || leave.isPending}
-              className="flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
-            >
-              <LogOut className="size-4" aria-hidden /> Leave
-            </button>
-          </p>
+          <p className="mt-3 text-stone-500 dark:text-stone-400">Shared by {owner}, view only</p>
         )}
       </header>
 
