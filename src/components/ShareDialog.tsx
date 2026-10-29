@@ -1,11 +1,11 @@
-import { Check, Clock, X } from "lucide-react";
+import { Check, CircleCheck, Clock, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { Setlist } from "@/lib/setlists";
 import { looksLikeEmail, normalizeEmail, useInvite, useRemoveShare, useShares } from "@/lib/shares";
 
 import { useAuth } from "./AuthProvider";
-import { field, iconButton, primaryButton, secondaryButton } from "./ui";
+import { field, iconButton, primaryButton } from "./ui";
 
 /** Who a setlist is shared with: add a bandmate by email, or take someone off. */
 export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: () => void }) {
@@ -15,6 +15,8 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
   const remove = useRemoveShare();
   const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  /** The email just shared with, confirmed under the field until the next one is typed. */
+  const [sharedWith, setSharedWith] = useState<string | null>(null);
 
   const people = shares.data?.filter((s) => s.setlist_id === setlist.id) ?? [];
 
@@ -23,7 +25,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
     const address = normalizeEmail(email);
     if (!looksLikeEmail(address)) return setProblem("Type the email your bandmate signs in with.");
     if (address === normalizeEmail(profile?.email ?? ""))
-      return setProblem("That's your own email. Add a bandmate's.");
+      return setProblem("That's your own email. Use a bandmate's.");
     if (people.some((s) => s.email === address))
       return setProblem(`${address} already has this setlist.`);
     setProblem(null);
@@ -34,7 +36,9 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
         () => true,
         () => false,
       );
-    if (added) setEmail("");
+    if (!added) return;
+    setEmail("");
+    setSharedWith(address);
   };
 
   useEffect(() => {
@@ -56,12 +60,23 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
         aria-labelledby="share-title"
         className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl dark:bg-stone-900"
       >
-        <h2 id="share-title" className="text-lg font-bold">
-          Share “{setlist.name}”
-        </h2>
+        <div className="-mt-1 -mr-2 flex items-start gap-2">
+          <h2 id="share-title" className="min-w-0 flex-1 pt-1 text-lg font-bold">
+            Share “{setlist.name}”
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className={iconButton}
+            aria-label="Close"
+            title="Close"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
         <p className="mt-1 text-stone-500 dark:text-stone-400">
-          Bandmates you add can open and play it on their own devices, but not change it. It shows
-          up for them after they sign in with this email.
+          Bandmates you share it with can open and play it on their own devices, but not change it.
+          It shows up for them after they sign in with this email.
         </p>
 
         <form onSubmit={submit} className="mt-4 flex gap-2">
@@ -74,6 +89,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
               onChange={(e) => {
                 setEmail(e.target.value);
                 setProblem(null);
+                setSharedWith(null);
               }}
               placeholder="Bandmate's email"
               autoComplete="off"
@@ -84,10 +100,22 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
             />
           </label>
           <button type="submit" className={primaryButton} disabled={invite.isPending}>
-            {invite.isPending ? "Adding…" : "Add"}
+            {invite.isPending ? "Sharing…" : "Share"}
           </button>
         </form>
-        {error && <p className="mt-2 text-red-600 dark:text-red-400">{error}</p>}
+        {error ? (
+          <p className="mt-2 text-red-600 dark:text-red-400">{error}</p>
+        ) : (
+          sharedWith && (
+            <p
+              role="status"
+              className="mt-2 flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400"
+            >
+              <CircleCheck className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 truncate">Shared with {sharedWith}</span>
+            </p>
+          )
+        )}
 
         {people.length > 0 && (
           <section className="mt-5">
@@ -113,7 +141,10 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
                   </span>
                   <button
                     type="button"
-                    onClick={() => remove.mutate({ share, leaving: false })}
+                    onClick={() => {
+                      setSharedWith(null);
+                      remove.mutate({ share, leaving: false });
+                    }}
                     className={iconButton}
                     aria-label={`Stop sharing with ${share.email}`}
                     title="Stop sharing"
@@ -125,12 +156,6 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
             </ul>
           </section>
         )}
-
-        <div className="mt-6 flex justify-end">
-          <button type="button" onClick={onClose} className={secondaryButton}>
-            Done
-          </button>
-        </div>
       </div>
     </div>
   );
