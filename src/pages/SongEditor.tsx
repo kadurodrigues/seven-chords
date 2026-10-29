@@ -1,4 +1,15 @@
-import { Eye, FileUp, Minus, MonitorPlay, Pencil, Plus, Trash2, Users, Wand2 } from "lucide-react";
+import {
+  ChevronDown,
+  Eye,
+  FileUp,
+  Minus,
+  MonitorPlay,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+  Wand2,
+} from "lucide-react";
 import {
   useMemo,
   useRef,
@@ -479,7 +490,7 @@ function PasteHint() {
 function IntroField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const found = introFor(value);
   return (
-    <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
+    <label className="relative flex h-11 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
       {found ? (
         <IntroIcon
           intro={found.id}
@@ -490,7 +501,7 @@ function IntroField({ value, onChange }: { value: string; onChange: (value: stri
       )}
       <span className="text-stone-500 dark:text-stone-400">Starts with</span>
       <select
-        className="h-full cursor-pointer rounded-r-full bg-transparent pr-4 font-semibold outline-none"
+        className="h-full cursor-pointer appearance-none rounded-r-full bg-transparent pr-10 font-semibold outline-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label="Starts with"
@@ -502,6 +513,12 @@ function IntroField({ value, onChange }: { value: string; onChange: (value: stri
           </option>
         ))}
       </select>
+      {/* The browser's own arrow sits against the edge; this one is spaced like the
+          rest, over the select so a click on it still opens the list. */}
+      <ChevronDown
+        className="pointer-events-none absolute right-4 size-4 text-stone-500"
+        aria-hidden
+      />
     </label>
   );
 }
