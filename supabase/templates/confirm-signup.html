@@ -1,0 +1,19 @@
+<!-- Supabase: Authentication -> Emails -> Templates -> "Confirm signup".
+     Subject: Finish creating your Seven Chords account -->
+<div style="font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #1c1917;">
+  <h1 style="font-size: 22px; margin: 0 0 12px;">Welcome to Seven Chords</h1>
+  <p style="font-size: 16px; line-height: 1.5; margin: 0 0 24px;">
+    Confirm your email to finish creating your account. You'll see the setlists your
+    bandmates shared with you as soon as you're in.
+  </p>
+  <p style="margin: 0 0 24px;">
+    <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email"
+       style="display: inline-block; background: #f59e0b; color: #0c0a09; font-weight: 600; font-size: 16px; text-decoration: none; padding: 12px 20px; border-radius: 8px;">
+      Confirm my email
+    </a>
+  </p>
+  <p style="font-size: 14px; line-height: 1.5; color: #78716c; margin: 0;">
+    The link works once. If you didn't try to create a Seven Chords account, you can
+    ignore this email.
+  </p>
+</div>

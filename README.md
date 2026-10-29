@@ -25,15 +25,19 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
    with its client ID and secret.
 3. In Authentication → URL Configuration, add every address the app runs on to the
    redirect URLs (e.g. `http://localhost:5173/**` and the Vercel URL followed by `/**`).
-4. Sign in once, then turn off "Allow new users to sign up" so no one else can create
-   an account.
-   For signing in on borrowed devices without Google, keep the Email provider enabled
-   (same page as Google), with "Confirm email" on; the password itself is set from the
-   app's account menu.
-   To share setlists with bandmates, add each one in Authentication → Users → Add user →
-   Create new user, with the email they use for Google and "Auto Confirm User" ticked
-   (any password; they won't need it). Their first Google sign-in then joins that
-   account, and what you share with that email shows up for them.
+4. Sign-ups are invite-only: only an email you've shared a setlist with can create an
+   account, with Google or with a password.
+   - Keep the Email provider enabled (same page as Google), with "Confirm email" on, and
+     "Allow new users to sign up" on (Authentication → Sign In / Providers).
+   - Sign in once yourself first, then switch on the invite check: Authentication →
+     Hooks → "Before User Created" → Postgres function `public.hook_invite_only_signup`.
+   - Supabase's own email sender only reaches the project's team, so set up custom SMTP
+     (Authentication → Emails → SMTP settings). With Gmail: turn on 2-Step Verification
+     on the Google account, create an app password, and use host `smtp.gmail.com`,
+     port `465`, the Gmail address as username and sender, and the app password.
+   - Paste `supabase/templates/confirm-signup.html` and `reset-password.html` into the
+     "Confirm signup" and "Reset password" templates (subjects are in each file). Their
+     links go to `/auth/confirm`, which works on whichever device opens the email.
 5. Copy `.env.example` to `.env` and fill in the project URL and publishable key.
 
 ## Deploying

@@ -10,7 +10,9 @@ import { AppLayout } from "./components/AppHeader";
 import { AuthProvider, useAuth } from "./components/AuthProvider";
 import { RequireAuth } from "./components/RequireAuth";
 import { Home } from "./pages/Home";
+import { AuthConfirm } from "./pages/AuthConfirm";
 import { Login } from "./pages/Login";
+import { SetPassword } from "./pages/SetPassword";
 import { SetlistPage } from "./pages/SetlistPage";
 import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
@@ -59,7 +61,9 @@ createRoot(document.getElementById("root")!).render(
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/auth/confirm" element={<AuthConfirm />} />
             <Route element={<RequireAuth />}>
+              <Route path="/set-password" element={<SetPassword />} />
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/songs/new" element={<SongEditor />} />

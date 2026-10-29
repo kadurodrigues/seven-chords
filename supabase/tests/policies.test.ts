@@ -27,6 +27,7 @@ const db = new PGlite();
 const SUPABASE_STUBS = `
   create role anon nologin;
   create role authenticated nologin;
+  create role supabase_auth_admin nologin;
   create schema auth;
   grant usage on schema auth to anon, authenticated;
   create table auth.users (id uuid primary key);
@@ -296,5 +297,54 @@ describe("sharing a setlist", () => {
     await expect(as(null, "select * from public.song_settings")).rejects.toThrow(
       /permission denied/,
     );
+  });
+});
+
+describe("invite-only sign-up", () => {
+  const GIG = "88888888-8888-8888-8888-888888888888";
+  const signUp = async (email: string | null, role = "supabase_auth_admin") => {
+    const event = JSON.stringify({ user: { email } });
+    await db.exec(`set role ${role}`);
+    try {
+      return (
+        await db.query<{ result: { error?: { http_code: number; message: string } } }>(
+          "select public.hook_invite_only_signup($1::jsonb) as result",
+          [event],
+        )
+      ).rows[0].result;
+    } finally {
+      await db.exec("reset role");
+    }
+  };
+
+  beforeAll(async () => {
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Invites', '2026-12-01')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'new@outlook.com')",
+      [GIG],
+    );
+  });
+
+  test("lets an invited email sign up, whatever its capitals", async () => {
+    expect(await signUp("new@outlook.com")).toEqual({});
+    expect(await signUp(" New@Outlook.com ")).toEqual({});
+  });
+
+  test("turns away anyone else, with a reason", async () => {
+    for (const email of ["stranger@example.com", "", null]) {
+      const result = await signUp(email);
+      expect(result.error?.http_code).toBe(403);
+      expect(result.error?.message).toMatch(/hasn't been invited/);
+    }
+  });
+
+  test("signed-in and signed-out users can't ask who's invited", async () => {
+    await expect(signUp("new@outlook.com", "authenticated")).rejects.toThrow(/permission denied/);
+    await expect(signUp("new@outlook.com", "anon")).rejects.toThrow(/permission denied/);
   });
 });

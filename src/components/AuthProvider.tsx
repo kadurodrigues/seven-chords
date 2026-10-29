@@ -1,4 +1,4 @@
-import type { User } from "@supabase/supabase-js";
+import type { AuthError, User } from "@supabase/supabase-js";
 import {
   createContext,
   useCallback,
@@ -41,6 +41,15 @@ interface AuthContextValue {
   ) => Promise<string | null>;
   /** Adds or changes the password for signing in without Google. */
   setPassword: (password: string) => Promise<string | null>;
+  /**
+   * Creates an account with a password; only invited emails are let in. Resolves
+   * to "sent" once the confirmation email is on its way, or to an error message.
+   */
+  signUp: (email: string, password: string) => Promise<"sent" | string>;
+  /** Sends the confirmation email again. Resolves to an error message, or null. */
+  resendConfirmation: (email: string) => Promise<string | null>;
+  /** Emails a link to set a new password. Resolves to an error message, or null. */
+  sendPasswordReset: (email: string) => Promise<string | null>;
   /** Signs out this device only; other devices stay signed in. */
   signOut: () => Promise<void>;
   /** Ends every other device's sign-in, e.g. one left signed in after a gig. */
@@ -60,6 +69,21 @@ function profileOf(user: User): Profile {
     email: user.email ?? null,
     avatarUrl: avatar?.startsWith("https://") ? avatar : null,
   };
+}
+
+/** Supabase's sign-up and email errors, in the app's words where they're unclear. */
+function explain(error: AuthError): string {
+  switch (error.code) {
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "Too many emails were sent just now. Wait a few minutes, then try again.";
+    case "signup_disabled":
+      return "Creating accounts isn't switched on yet. Ask whoever shares setlists with you.";
+    case "email_address_invalid":
+      return "That email address doesn't look right.";
+    default:
+      return error.message;
+  }
 }
 
 // Read at load, before the client strips the redirect's parameters from the URL.
@@ -127,8 +151,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         endBorrowed();
-        return error.message === "Invalid login credentials"
-          ? "That email and password don't match. Set a password from the account menu on a device where you're signed in with Google."
+        if (error.code === "email_not_confirmed")
+          return "Confirm your email first: open the link we sent you. Check Junk too.";
+        return error.code === "invalid_credentials"
+          ? "That email and password don't match. If you've only used Google, continue with Google, or reset your password."
           : error.message;
       }
       setUntil(borrowed ? borrowedUntil() : null);
@@ -140,6 +166,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setPassword = useCallback(async (password: string) => {
     const { error } = await supabase.auth.updateUser({ password });
     return error?.message ?? null;
+  }, []);
+
+  // Email links come back to /auth/confirm, on whichever host sent them.
+  const confirmUrl = () => `${window.location.origin}/auth/confirm`;
+
+  const signUp = useCallback(async (email: string, password: string) => {
+    setError(null);
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: confirmUrl() },
+    });
+    if (error) return explain(error);
+    // An email that already has an account gets no error (so sign-up can't be
+    // used to find accounts), just a user without identities.
+    if (data.user?.identities?.length === 0)
+      return "This email already has an account. Sign in, or reset your password.";
+    return "sent";
+  }, []);
+
+  const resendConfirmation = useCallback(async (email: string) => {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: confirmUrl() },
+    });
+    return error ? explain(error) : null;
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: confirmUrl(),
+    });
+    return error ? explain(error) : null;
   }, []);
 
   const signOut = useCallback(async () => {
@@ -164,6 +224,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signInWithPassword,
       setPassword,
+      signUp,
+      resendConfirmation,
+      sendPasswordReset,
       signOut,
       signOutOtherDevices,
     }),
@@ -175,6 +238,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signInWithGoogle,
       signInWithPassword,
       setPassword,
+      signUp,
+      resendConfirmation,
+      sendPasswordReset,
       signOut,
       signOutOtherDevices,
     ],
