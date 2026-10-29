@@ -9,7 +9,7 @@ import { supabase } from "./supabase";
 export type Song = SongRow;
 export type SongFields = Pick<
   Song,
-  "title" | "artist" | "key" | "capo" | "content" | "youtube_url"
+  "title" | "artist" | "key" | "chart_capo" | "content" | "youtube_url"
 >;
 
 export const songsKey = ["songs"] as const;
@@ -40,7 +40,9 @@ export function useSaveSong() {
     }: {
       id?: string;
       /** youtube_url may be left out, so saving works before its migration has run. */
-      fields: Omit<SongFields, "youtube_url"> & Partial<Pick<SongFields, "youtube_url">>;
+      fields: Omit<SongFields, "youtube_url"> &
+        Partial<Pick<SongFields, "youtube_url">> &
+        Partial<Pick<Song, "capo">>;
     }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)

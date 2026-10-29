@@ -20,7 +20,7 @@ const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
 interface SongViewProps {
   song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content"> &
-    Partial<Pick<SongRow, "youtube_url">>;
+    Partial<Pick<SongRow, "youtube_url" | "chart_capo">>;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
   /** Shown after the title, e.g. the song's ⋯ menu. */
@@ -47,6 +47,8 @@ export function SongView({
   onPrevious,
 }: SongViewProps) {
   const { transpose, capo } = song;
+  // Missing until the chart_capo migration has run.
+  const chartCapo = song.chart_capo ?? 0;
   const setTranspose = (next: number) => onPlaySettingsChange({ transpose: wrapTranspose(next) });
   const [picker, setPicker] = useState<{ kind: "key" | "capo"; anchor: HTMLElement } | null>(null);
   const closePicker = useCallback(() => setPicker(null), []);
@@ -69,13 +71,15 @@ export function SongView({
   usePedalKeys(() => setPlaying((p) => !p), onNext, onPrevious);
 
   const written = useMemo(() => parseChordPro(song.content), [song.content]);
-  // With a capo on, chords show the shapes to play: the capo raises them back up.
+  // The chords are typed as shapes for the chart's capo. Moving the capo moves the
+  // shapes the other way, so the song still sounds the same; a key change moves both.
   const parsed = useMemo(
-    () => transposeSong(written, transpose - capo),
-    [written, transpose, capo],
+    () => transposeSong(written, transpose + chartCapo - capo),
+    [written, transpose, chartCapo, capo],
   );
   const chords = useMemo(() => songChords(parsed), [parsed]);
-  const originalKey = song.key || guessKey(written);
+  const shapesKey = guessKey(written);
+  const originalKey = song.key || (shapesKey && transposeChord(shapesKey, chartCapo));
   // The key the song sounds in, whatever the capo.
   const key = originalKey && transposeChord(originalKey, transpose);
 

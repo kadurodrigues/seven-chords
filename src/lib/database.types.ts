@@ -8,7 +8,10 @@ export type SongRow = {
   title: string;
   artist: string;
   key: string;
+  /** Where the capo is when playing, chosen on the song screen. */
   capo: number;
+  /** The capo the chords in `content` are written for (their shapes). */
+  chart_capo: number;
   transpose: number;
   content: string;
   /** A YouTube link to rehearse along with; empty when there's none. */
@@ -53,7 +56,10 @@ export type Database = {
   __InternalSupabase: { PostgrestVersion: "13" };
   public: {
     Tables: {
-      songs: Table<SongRow, "artist" | "key" | "capo" | "transpose" | "content" | "youtube_url">;
+      songs: Table<
+        SongRow,
+        "artist" | "key" | "capo" | "chart_capo" | "transpose" | "content" | "youtube_url"
+      >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
     };

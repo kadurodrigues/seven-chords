@@ -15,6 +15,7 @@ import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
+import { transposeChord } from "@/lib/chords";
 import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
@@ -23,7 +24,7 @@ const EMPTY: SongFields = {
   title: "",
   artist: "",
   key: "",
-  capo: 0,
+  chart_capo: 0,
   content: "",
   youtube_url: "",
 };
@@ -57,7 +58,8 @@ function SongForm({ song }: { song?: Song }) {
         title: song.title,
         artist: song.artist,
         key: song.key,
-        capo: song.capo,
+        // Missing until the chart_capo migration has run, when charts had no capo of their own.
+        chart_capo: song.chart_capo ?? 0,
         content: song.content,
         // Missing until the youtube_url migration has run.
         youtube_url: song.youtube_url ?? "",
@@ -69,7 +71,9 @@ function SongForm({ song }: { song?: Song }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const parsed = useMemo(() => parseChordPro(fields.content), [fields.content]);
-  const keyGuess = guessKey(parsed);
+  // The key is the one the song sounds in, so the capo raises the chords' shapes.
+  const shapesKey = guessKey(parsed);
+  const keyGuess = shapesKey && transposeChord(shapesKey, fields.chart_capo);
   const video = parseYouTube(fields.youtube_url);
   const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
   // Opened from a setlist: back there, rather than to the song's own screen.
@@ -163,6 +167,9 @@ function SongForm({ song }: { song?: Song }) {
           title: fields.title.trim(),
           artist: fields.artist.trim(),
           key: fields.key.trim() || keyGuess,
+          // A new chart capo also moves the capo on the song screen, so the song opens
+          // with the chords as typed. Otherwise the capo chosen there stays.
+          ...((!song || fields.chart_capo !== initial.chart_capo) && { capo: fields.chart_capo }),
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
@@ -280,20 +287,20 @@ function SongForm({ song }: { song?: Song }) {
           >
             <button
               type="button"
-              onClick={() => set("capo", Math.max(0, fields.capo - 1))}
-              disabled={fields.capo === 0}
+              onClick={() => set("chart_capo", Math.max(0, fields.chart_capo - 1))}
+              disabled={fields.chart_capo === 0}
               className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
               aria-label="Capo down"
             >
               <Minus className="size-4" aria-hidden />
             </button>
             <span className="min-w-20 text-center tabular-nums" aria-live="polite">
-              {fields.capo === 0 ? "No capo" : `Capo ${fields.capo}`}
+              {fields.chart_capo === 0 ? "No capo" : `Capo ${fields.chart_capo}`}
             </span>
             <button
               type="button"
-              onClick={() => set("capo", Math.min(12, fields.capo + 1))}
-              disabled={fields.capo === 12}
+              onClick={() => set("chart_capo", Math.min(12, fields.chart_capo + 1))}
+              disabled={fields.chart_capo === 12}
               className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
               aria-label="Capo up"
             >
