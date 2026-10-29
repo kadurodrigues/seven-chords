@@ -1,4 +1,4 @@
-import { Eye, FileUp, Minus, MonitorPlay, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import { Eye, FileUp, Minus, MonitorPlay, Pencil, Plus, Trash2, Users, Wand2 } from "lucide-react";
 import {
   useMemo,
   useRef,
@@ -10,12 +10,14 @@ import {
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { HeaderBack } from "@/components/AppHeader";
+import { IntroIcon } from "@/components/IntroBadge";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
+import { INTROS, introFor } from "@/lib/intro";
 import { formatGigDate, useAddToSetlist, useSetlists } from "@/lib/setlists";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
@@ -27,6 +29,8 @@ const EMPTY: SongFields = {
   chart_capo: 0,
   content: "",
   youtube_url: "",
+  intro: "",
+  intro_note: "",
 };
 
 /** /songs/new and /songs/:id/edit. */
@@ -63,6 +67,8 @@ function SongForm({ song }: { song?: Song }) {
         content: song.content,
         // Missing until the youtube_url migration has run.
         youtube_url: song.youtube_url ?? "",
+        intro: song.intro ?? "",
+        intro_note: song.intro_note ?? "",
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
@@ -157,7 +163,9 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, ...rest } = fields;
+    const { youtube_url, intro, intro_note, ...rest } = fields;
+    // Without an intro, its note has nothing to belong to.
+    const note = intro ? intro_note.trim() : "";
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -173,6 +181,7 @@ function SongForm({ song }: { song?: Song }) {
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
+          ...((intro || song?.intro) && { intro, intro_note: note }),
         },
       })
       .catch(() => null);
@@ -308,6 +317,13 @@ function SongForm({ song }: { song?: Song }) {
             </button>
           </div>
         </div>
+
+        <IntroFields
+          intro={fields.intro}
+          note={fields.intro_note}
+          onIntroChange={(value) => set("intro", value)}
+          onNoteChange={(value) => set("intro_note", value)}
+        />
 
         <YouTubeField value={fields.youtube_url} onChange={(value) => set("youtube_url", value)} />
       </div>
@@ -468,6 +484,61 @@ function PasteHint() {
 }
 
 /** The song's YouTube video: paste a link, see its thumbnail to check it's the right one. */
+/** Which instrument starts the song alone, and what happens after it. */
+function IntroFields({
+  intro,
+  note,
+  onIntroChange,
+  onNoteChange,
+}: {
+  intro: string;
+  note: string;
+  onIntroChange: (value: string) => void;
+  onNoteChange: (value: string) => void;
+}) {
+  const found = introFor(intro);
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
+        {found ? (
+          <IntroIcon
+            intro={found.id}
+            className="size-5 shrink-0 text-amber-600 dark:text-amber-400"
+          />
+        ) : (
+          <Users className="size-5 shrink-0 text-stone-500" aria-hidden />
+        )}
+        <span className="text-stone-500 dark:text-stone-400">Starts with</span>
+        <select
+          className="h-full cursor-pointer rounded-r-full bg-transparent pr-4 font-semibold outline-none"
+          value={intro}
+          onChange={(e) => onIntroChange(e.target.value)}
+          aria-label="Starts with"
+        >
+          <option value="">The whole band</option>
+          {INTROS.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {found && (
+        <label className="flex h-11 min-w-0 flex-1 basis-64 items-center rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
+          <span className="sr-only">After the intro</span>
+          <input
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
+            value={note}
+            onChange={(e) => onNoteChange(e.target.value)}
+            placeholder="Then what? e.g. Band joins at the chorus"
+            maxLength={60}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
 function YouTubeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const video = parseYouTube(value);
   const invalid = value.trim() !== "" && !video;

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { transposeChord } from "@/lib/chords";
+
+import { IntroBadge } from "./IntroBadge";
 import { indexLetter, type Song } from "@/lib/songs";
 
 /**
@@ -35,8 +37,13 @@ export function SongRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
-        {song?.artist && (
-          <span className="block truncate text-stone-500 dark:text-stone-400">{song.artist}</span>
+        {(song?.artist || song?.intro) && (
+          <span className="flex min-w-0 items-center gap-2">
+            {song.artist && (
+              <span className="truncate text-stone-500 dark:text-stone-400">{song.artist}</span>
+            )}
+            <IntroBadge intro={song.intro} short />
+          </span>
         )}
       </span>
     </>

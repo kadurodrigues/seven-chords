@@ -3,6 +3,7 @@ import { useCallback, useEffect } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 
 import { HeaderActions, HeaderBack } from "@/components/AppHeader";
+import { IntroBadge } from "@/components/IntroBadge";
 import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { iconButton } from "@/components/ui";
@@ -101,7 +102,10 @@ export function SetlistPlay() {
                   <span className="block text-sm font-semibold text-stone-500 dark:text-stone-400">
                     Next
                   </span>
-                  <span className="block truncate text-lg font-semibold">{next.title}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-lg font-semibold">{next.title}</span>
+                    <IntroBadge intro={next.intro} short />
+                  </span>
                 </span>
                 <ChevronRight className="size-6 shrink-0 text-amber-500" aria-hidden />
               </button>

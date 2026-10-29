@@ -16,6 +16,10 @@ export type SongRow = {
   content: string;
   /** A YouTube link to rehearse along with; empty when there's none. */
   youtube_url: string;
+  /** The instrument that starts the song alone (see lib/intro); empty for the whole band. */
+  intro: string;
+  /** What happens after the intro, e.g. "Band joins at the chorus". */
+  intro_note: string;
   created_at: string;
   updated_at: string;
 };
@@ -58,7 +62,15 @@ export type Database = {
     Tables: {
       songs: Table<
         SongRow,
-        "artist" | "key" | "capo" | "chart_capo" | "transpose" | "content" | "youtube_url"
+        | "artist"
+        | "key"
+        | "capo"
+        | "chart_capo"
+        | "transpose"
+        | "content"
+        | "youtube_url"
+        | "intro"
+        | "intro_note"
       >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
