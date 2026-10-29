@@ -22,7 +22,8 @@ const Slots = createContext<{ back: HTMLElement | null; actions: HTMLElement | n
 export function AppLayout() {
   const onSong = useMatch("/songs/:id");
   const onPlay = useMatch("/setlists/:id/play/:number");
-  const hidden = useHiddenOnScroll(Boolean(onSong || onPlay));
+  const reading = Boolean(onSong || onPlay);
+  const hidden = useHiddenOnScroll(reading);
   const [back, setBack] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ back, actions }), [back, actions]);
@@ -34,7 +35,7 @@ export function AppLayout() {
 
   return (
     <Slots.Provider value={slots}>
-      <AppHeader hidden={hidden} backRef={setBack} actionsRef={setActions} />
+      <AppHeader hidden={hidden} wide={reading} backRef={setBack} actionsRef={setActions} />
       <Outlet />
     </Slots.Provider>
   );
@@ -88,10 +89,13 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 
 function AppHeader({
   hidden,
+  wide,
   backRef,
   actionsRef,
 }: {
   hidden: boolean;
+  /** Lines up with the song screen, which is wider for the chord diagrams. */
+  wide: boolean;
   backRef: (element: HTMLElement | null) => void;
   actionsRef: (element: HTMLElement | null) => void;
 }) {
@@ -102,7 +106,9 @@ function AppHeader({
         hidden ? "-translate-y-full" : ""
       }`}
     >
-      <div className="mx-auto flex h-[4.2rem] max-w-3xl items-center gap-2 px-5">
+      <div
+        className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 ${wide ? "max-w-4xl" : "max-w-3xl"}`}
+      >
         <div ref={backRef} className="flex min-w-0 flex-1 items-center">
           {home && (
             <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">

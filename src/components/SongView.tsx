@@ -85,7 +85,7 @@ export function SongView({
 
   return (
     <div className="pb-28">
-      <header className="flex items-start gap-2 px-5 pt-4 pb-6">
+      <header className="mx-auto flex max-w-4xl items-start gap-2 px-5 pt-4 pb-6">
         <div className="min-w-0 flex-1 pt-1">
           <h1 className="text-3xl leading-tight font-bold">{song.title}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-500 dark:text-stone-400">
@@ -107,7 +107,7 @@ export function SongView({
         {actions}
       </header>
 
-      <div className="flex items-start gap-3 pr-3">
+      <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">
         <main
           className="min-w-0 flex-1 pl-5"
           style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
