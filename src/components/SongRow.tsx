@@ -37,10 +37,15 @@ export function SongRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
-        {(song?.artist || song?.intro) && (
+        {(song?.artist || song?.capo || song?.intro) && (
           <span className="flex min-w-0 items-center gap-2">
             {song.artist && (
               <span className="truncate text-stone-500 dark:text-stone-400">{song.artist}</span>
+            )}
+            {song.capo > 0 && (
+              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                Capo {song.capo}
+              </span>
             )}
             <IntroBadge intro={song.intro} short />
           </span>
