@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Eye,
   FileUp,
+  Mic,
   Minus,
   MonitorPlay,
   Pencil,
@@ -55,6 +56,7 @@ const EMPTY: SongFields = {
   youtube_url: "",
   intro: "",
   audio_transpose: 0,
+  singer: "",
 };
 
 /** /songs/new and /songs/:id/edit. */
@@ -100,6 +102,8 @@ function SongForm({ song }: { song?: Song }) {
         intro: song.intro ?? "",
         // Missing until the audio_transpose migration has run.
         audio_transpose: song.audio_transpose ?? 0,
+        // Missing until the singer migration has run.
+        singer: song.singer ?? "",
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
@@ -194,7 +198,7 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, intro, audio_transpose, ...rest } = fields;
+    const { youtube_url, intro, audio_transpose, singer, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -212,6 +216,7 @@ function SongForm({ song }: { song?: Song }) {
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
           ...((intro || song?.intro) && { intro }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
+          ...((singer.trim() || song?.singer) && { singer: singer.trim() }),
         },
       })
       .catch(() => null);
@@ -336,50 +341,59 @@ function SongForm({ song }: { song?: Song }) {
             />
           </label>
 
-          <div
-            role="group"
-            aria-label="Capo"
-            className="flex h-11 items-center rounded-full border border-stone-300 dark:border-stone-700"
-          >
-            <button
-              type="button"
-              onClick={() => set("chart_capo", Math.max(0, fields.chart_capo - 1))}
-              disabled={fields.chart_capo === 0}
-              className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
-              aria-label="Capo down"
+          {/* New songs start without a capo; it can be set on the song screen, or here later. */}
+          {song && (
+            <div
+              role="group"
+              aria-label="Capo"
+              className="flex h-11 items-center rounded-full border border-stone-300 dark:border-stone-700"
             >
-              <Minus className="size-4" aria-hidden />
-            </button>
-            <span className="min-w-20 text-center tabular-nums" aria-live="polite">
-              {fields.chart_capo === 0 ? "No capo" : `Capo ${fields.chart_capo}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => set("chart_capo", Math.min(12, fields.chart_capo + 1))}
-              disabled={fields.chart_capo === 12}
-              className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
-              aria-label="Capo up"
-            >
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => set("chart_capo", Math.max(0, fields.chart_capo - 1))}
+                disabled={fields.chart_capo === 0}
+                className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+                aria-label="Capo down"
+              >
+                <Minus className="size-4" aria-hidden />
+              </button>
+              <span className="min-w-20 text-center tabular-nums" aria-live="polite">
+                {fields.chart_capo === 0 ? "No capo" : `Capo ${fields.chart_capo}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => set("chart_capo", Math.min(12, fields.chart_capo + 1))}
+                disabled={fields.chart_capo === 12}
+                className="flex size-11 items-center justify-center rounded-full disabled:opacity-30"
+                aria-label="Capo up"
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </div>
+          )}
 
           <IntroField value={fields.intro} onChange={(value) => set("intro", value)} />
+          <SingerField value={fields.singer} onChange={(value) => set("singer", value)} />
         </div>
 
-        <YouTubeField value={fields.youtube_url} onChange={(value) => set("youtube_url", value)} />
-        <AudioField
-          attached={Boolean(song?.audio_path)}
-          change={audio}
-          onChange={(change) => {
-            setAudioChange(change);
-            setAudioError("");
-          }}
-          error={audioError}
-          songKey={fields.key.trim() || keyGuess || ""}
-          semitones={fields.audio_transpose}
-          onSemitonesChange={(value) => set("audio_transpose", value)}
-        />
+        <div className="mt-4 flex flex-wrap items-start gap-3">
+          <YouTubeField
+            value={fields.youtube_url}
+            onChange={(value) => set("youtube_url", value)}
+          />
+          <AudioField
+            attached={Boolean(song?.audio_path)}
+            change={audio}
+            onChange={(change) => {
+              setAudioChange(change);
+              setAudioError("");
+            }}
+            error={audioError}
+            songKey={fields.key.trim() || keyGuess || ""}
+            semitones={fields.audio_transpose}
+            onSemitonesChange={(value) => set("audio_transpose", value)}
+          />
+        </div>
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -614,15 +628,15 @@ function AudioField({
     "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 dark:text-stone-300 dark:hover:bg-stone-800";
 
   return (
-    <div className="mt-3">
-      <div className="flex min-h-11 max-w-xl flex-wrap items-center gap-2 rounded-3xl border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700">
+    <div className="min-w-64 flex-1">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-3xl border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700">
         <AudioLines className="size-5 shrink-0 text-stone-500" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-stone-600 dark:text-stone-300">
           {change instanceof File ? (
             <>
               {change.name}{" "}
               <span className="text-sm text-stone-400">
-                ({(change.size / 1024 / 1024).toFixed(1)} MB, uploads when you save)
+                ({(change.size / 1024 / 1024).toFixed(1)} MB, uploads on save)
               </span>
             </>
           ) : change === null ? (
@@ -630,9 +644,7 @@ function AudioField({
           ) : attached ? (
             "Audio attached"
           ) : (
-            <span className="text-stone-400 dark:text-stone-600">
-              Audio to rehearse with, MP3 or M4A (optional)
-            </span>
+            <span className="text-stone-400 dark:text-stone-600">Audio, MP3 or M4A (optional)</span>
           )}
         </span>
         <input
@@ -672,6 +684,23 @@ function AudioField({
         </p>
       )}
     </div>
+  );
+}
+
+/** Who leads the singing; optional. */
+function SingerField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
+      <Mic className="size-5 shrink-0 text-stone-500" aria-hidden />
+      <span className="sr-only">Lead singer</span>
+      <input
+        className="w-36 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Singer (optional)"
+        maxLength={100}
+      />
+    </label>
   );
 }
 
@@ -727,15 +756,15 @@ function YouTubeField({ value, onChange }: { value: string; onChange: (value: st
   const video = parseYouTube(value);
   const invalid = value.trim() !== "" && !video;
   return (
-    <div className="mt-4">
-      <label className="flex h-11 max-w-xl items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
+    <div className="min-w-64 flex-1">
+      <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
         <MonitorPlay className="size-5 shrink-0 text-stone-500" aria-hidden />
         <span className="sr-only">YouTube link</span>
         <input
           className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="YouTube link to rehearse with (optional)"
+          placeholder="YouTube link (optional)"
           inputMode="url"
           maxLength={300}
           aria-invalid={invalid}

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { HeaderTitle } from "@/components/AppHeader";
 import { ChordDiagram } from "@/components/ChordDiagram";
-import { IntroBadge } from "@/components/IntroBadge";
+import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { SongSheet } from "@/components/SongSheet";
 import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
@@ -36,7 +36,10 @@ const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 interface SongViewProps {
   song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content"> &
     Partial<
-      Pick<SongRow, "youtube_url" | "chart_capo" | "intro" | "audio_path" | "audio_transpose">
+      Pick<
+        SongRow,
+        "youtube_url" | "chart_capo" | "intro" | "singer" | "audio_path" | "audio_transpose"
+      >
     >;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
@@ -192,6 +195,7 @@ export function SongView({
             </>
           )}
           <IntroBadge intro={song.intro} />
+          <SingerBadge singer={song.singer} />
         </div>
         {actions?.(lyricMode)}
       </div>

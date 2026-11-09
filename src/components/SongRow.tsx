@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { transposeChord } from "@/lib/chords";
 
-import { IntroBadge } from "./IntroBadge";
+import { IntroBadge, SingerBadge } from "./IntroBadge";
 import { indexLetter, type Song } from "@/lib/songs";
 
 /**
@@ -37,7 +37,7 @@ export function SongRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
-        {(song?.artist || song?.capo || song?.intro) && (
+        {(song?.artist || song?.capo || song?.intro || song?.singer) && (
           <span className="flex min-w-0 items-center gap-2">
             {song.artist && (
               <span className="truncate text-stone-500 dark:text-stone-400">{song.artist}</span>
@@ -48,6 +48,7 @@ export function SongRow({
               </span>
             )}
             <IntroBadge intro={song.intro} short />
+            <SingerBadge singer={song.singer} short />
           </span>
         )}
       </span>
