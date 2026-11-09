@@ -87,7 +87,12 @@ export function SongActions({
         aria-expanded={Boolean(anchor)}
         aria-label={`More for ${song.title}`}
         title="More"
-        className={`${iconButton} shrink-0 aria-expanded:bg-stone-100 dark:aria-expanded:bg-stone-800`}
+        className={
+          place === "song"
+            ? // In the song toolbar, sized and shaded like the buttons beside it.
+              "flex size-10 shrink-0 items-center justify-center rounded-full text-stone-700 hover:bg-stone-200 active:bg-stone-300 aria-expanded:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800 dark:aria-expanded:bg-stone-800"
+            : `${iconButton} shrink-0 aria-expanded:bg-stone-100 dark:aria-expanded:bg-stone-800`
+        }
       >
         <MoreHorizontal className="size-5" aria-hidden />
       </button>

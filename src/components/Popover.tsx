@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 const GAP = 10;
 const MARGIN = 8;
@@ -11,6 +12,9 @@ const BOTTOM_BAR = 96;
  * controls, below it for header ones, or whichever fits for "auto". Centred on the
  * control, or lined up with its right edge for menus ("end"). Kept on screen;
  * closes on a tap outside or Escape.
+ *
+ * Drawn at the end of the page rather than where it's opened: inside a toolbar with
+ * a backdrop blur, "fixed" would be measured from the toolbar, not the screen.
  */
 export function Popover({
   anchor,
@@ -71,7 +75,7 @@ export function Popover({
     };
   }, [anchor, onClose]);
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       role={role}
@@ -80,6 +84,7 @@ export function Popover({
       style={position ?? { left: -9999, top: -9999 }}
     >
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }

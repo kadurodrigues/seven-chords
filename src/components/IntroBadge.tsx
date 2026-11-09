@@ -55,7 +55,7 @@ export function SingerBadge({
   if (!name) return null;
   return (
     <span
-      className={`inline-flex max-w-40 min-w-0 shrink items-center gap-1 rounded-full bg-stone-100 font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-300 ${
+      className={`inline-flex max-w-40 min-w-0 shrink items-center gap-1 rounded-full bg-amber-100 font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 ${
         short ? "px-2 py-0.5 text-xs" : "px-2.5 py-0.5 text-sm"
       }`}
       title={`Sung by ${name}`}

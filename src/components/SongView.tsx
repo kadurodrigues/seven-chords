@@ -34,7 +34,7 @@ interface SongViewProps {
     >;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
-  /** At the right, above the song: the ⋯ menu, which takes over the view's switches. */
+  /** At the end of the bottom toolbar: the ⋯ menu, which takes over the view's switches. */
   actions?: (controls: SongViewControls) => ReactNode;
   /** Shown below the song, e.g. a link to the next song in a setlist. */
   footer?: ReactNode;
@@ -138,25 +138,22 @@ export function SongView({
   return (
     <div className="pb-28">
       <HeaderTitle title={song.title} subtitle={song.artist} />
-      {/* Where the title used to be: reminders about the song, then the ⋯ menu. */}
-      <div className="mx-auto flex max-w-4xl items-center gap-2 px-5 pt-3 pb-5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {lyricsOnlyOn && (
-            <button
-              type="button"
-              onClick={controls.lyricMode.toggle}
-              className="flex h-9 items-center gap-2 rounded-full bg-stone-100 px-3.5 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
-              title="Show the chords again"
-            >
-              <Type className="size-4 text-stone-500" aria-hidden />
-              Lyric mode
-              <span className="text-amber-700 dark:text-amber-400">Show chords</span>
-            </button>
-          )}
-          <IntroBadge intro={song.intro} />
-          <SingerBadge singer={song.singer} />
-        </div>
-        {actions?.(controls)}
+      {/* Where the title used to be: reminders about the song, when there are any. */}
+      <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-2 px-5 pt-4 pb-5 empty:pb-0">
+        {lyricsOnlyOn && (
+          <button
+            type="button"
+            onClick={controls.lyricMode.toggle}
+            className="flex h-9 items-center gap-2 rounded-full bg-stone-100 px-3.5 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
+            title="Show the chords again"
+          >
+            <Type className="size-4 text-stone-500" aria-hidden />
+            Lyric mode
+            <span className="text-amber-700 dark:text-amber-400">Show chords</span>
+          </button>
+        )}
+        <IntroBadge intro={song.intro} />
+        <SingerBadge singer={song.singer} />
       </div>
 
       <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">
@@ -264,6 +261,9 @@ export function SongView({
               <span className="tabular-nums">{speed}</span>
             </PickerButton>
           </Pill>
+
+          {/* Always on screen, unlike the top of the song, so it's in reach mid-song. */}
+          {actions && <Pill label="More">{actions(controls)}</Pill>}
         </div>
       </nav>
 
