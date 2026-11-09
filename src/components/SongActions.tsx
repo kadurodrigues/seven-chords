@@ -8,6 +8,9 @@ import {
   Plus,
   Trash2,
   Type,
+  AudioLines,
+  Grid2x2,
+  MonitorPlay,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -18,15 +21,15 @@ import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/
 import { useDeleteSong, type Song } from "@/lib/songs";
 
 import { useConfirm } from "./ConfirmDialog";
-import type { LyricMode } from "./SongView";
+import type { SongViewControls, Toggle } from "./SongView";
 import { Popover } from "./Popover";
 import { iconButton } from "./ui";
 
 /**
  * The ⋯ button for one song. In a list it's about where the song is used: add it
  * to a setlist (inside a setlist, also take it out of that one), or delete it. On a
- * song's own screen it's about the song itself: lyric mode, and for your own songs
- * edit or delete.
+ * song's own screen it's about the song itself: how it's shown (lyric mode, chord
+ * diagrams), its audio and YouTube video, and for your own songs edit or delete.
  */
 export function SongActions({
   song,
@@ -34,7 +37,7 @@ export function SongActions({
   afterDelete,
   onRemoveFromSetlist,
   returnTo,
-  lyricMode,
+  controls,
   canEdit = true,
 }: {
   song: Song;
@@ -45,8 +48,8 @@ export function SongActions({
   onRemoveFromSetlist?: () => void;
   /** Where the editor goes back to, when not the song's own screen. */
   returnTo?: string;
-  /** On a song's screen: adds the lyric mode switch. */
-  lyricMode?: LyricMode;
+  /** On a song's screen: the view's switches, from SongView. */
+  controls?: SongViewControls;
   /** False for a bandmate's song, which can be played but not changed. */
   canEdit?: boolean;
 }) {
@@ -101,17 +104,34 @@ export function SongActions({
         >
           {view === "actions" ? (
             <>
-              {lyricMode && (
-                <Item
-                  icon={Type}
-                  checked={lyricMode.on}
-                  onClick={() => {
-                    close();
-                    lyricMode.toggle();
-                  }}
-                >
-                  Lyric mode
-                </Item>
+              {controls && (
+                <>
+                  <Switch icon={Type} toggle={controls.lyricMode} close={close}>
+                    Lyric mode
+                  </Switch>
+                  {controls.chordDiagrams && (
+                    <Switch icon={Grid2x2} toggle={controls.chordDiagrams} close={close}>
+                      Chord diagrams
+                    </Switch>
+                  )}
+                  {(controls.audio || controls.youtube) && <Divider />}
+                  {controls.audio && (
+                    <Switch icon={AudioLines} toggle={controls.audio} close={close}>
+                      Audio
+                    </Switch>
+                  )}
+                  {controls.youtube && (
+                    <Switch
+                      icon={MonitorPlay}
+                      toggle={controls.youtube}
+                      close={close}
+                      disabled={controls.youtube.disabled}
+                    >
+                      {controls.youtube.disabled ? "YouTube (needs internet)" : "YouTube"}
+                    </Switch>
+                  )}
+                  {canEdit && <Divider />}
+                </>
               )}
               {!canEdit ? null : place === "song" ? (
                 <Item
@@ -138,7 +158,7 @@ export function SongActions({
               )}
               {canEdit && (
                 <>
-                  <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
+                  <Divider />
                   <Item icon={Trash2} onClick={destroy} danger>
                     Delete
                   </Item>
@@ -256,12 +276,46 @@ function SetlistChoices({
   );
 }
 
+function Divider() {
+  return <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />;
+}
+
+/** A menu item that switches something on or off, ticked while on; picking it closes the menu. */
+function Switch({
+  icon,
+  toggle,
+  close,
+  disabled,
+  children,
+}: {
+  icon: LucideIcon;
+  toggle: Toggle;
+  close: () => void;
+  disabled?: boolean;
+  children: string;
+}) {
+  return (
+    <Item
+      icon={icon}
+      checked={toggle.on}
+      disabled={disabled}
+      onClick={() => {
+        close();
+        toggle.toggle();
+      }}
+    >
+      {children}
+    </Item>
+  );
+}
+
 function Item({
   icon: Icon,
   to,
   onClick,
   danger = false,
   checked,
+  disabled,
   children,
 }: {
   icon: LucideIcon;
@@ -270,6 +324,7 @@ function Item({
   danger?: boolean;
   /** Makes it a switch, ticked while on. */
   checked?: boolean;
+  disabled?: boolean;
   children: string;
 }) {
   const className = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${
@@ -287,7 +342,8 @@ function Item({
       role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
       aria-checked={checked}
       onClick={onClick}
-      className={className}
+      disabled={disabled}
+      className={`${className} disabled:opacity-40 disabled:hover:bg-transparent`}
     >
       {icon}
       <span className="flex-1">{children}</span>

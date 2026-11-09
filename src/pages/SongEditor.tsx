@@ -34,6 +34,7 @@ import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/ch
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
 import { INTROS, introFor } from "@/lib/intro";
+import { ordinalFret } from "@/lib/frets";
 import { keyOptions } from "@/lib/keys";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
@@ -357,8 +358,10 @@ function SongForm({ song }: { song?: Song }) {
               >
                 <Minus className="size-4" aria-hidden />
               </button>
-              <span className="min-w-20 text-center tabular-nums" aria-live="polite">
-                {fields.chart_capo === 0 ? "No capo" : `Capo ${fields.chart_capo}`}
+              <span className="min-w-32 text-center tabular-nums" aria-live="polite">
+                {fields.chart_capo === 0
+                  ? "No capo"
+                  : `Capo ${ordinalFret(fields.chart_capo)} fret`}
               </span>
               <button
                 type="button"

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { transposeChord } from "@/lib/chords";
+import { ordinalFret } from "@/lib/frets";
 
 import { IntroBadge, SingerBadge } from "./IntroBadge";
 import { indexLetter, type Song } from "@/lib/songs";
@@ -44,7 +45,7 @@ export function SongRow({
             )}
             {song.capo > 0 && (
               <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                Capo {song.capo}
+                Capo {ordinalFret(song.capo)} fret
               </span>
             )}
             <IntroBadge intro={song.intro} short />

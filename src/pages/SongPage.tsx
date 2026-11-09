@@ -23,12 +23,12 @@ export function SongPage() {
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
         // A bandmate's song can be played but not edited.
-        actions={(lyricMode) => (
+        actions={(controls) => (
           <SongActions
             song={song}
             place="song"
             afterDelete="/?tab=songs"
-            lyricMode={lyricMode}
+            controls={controls}
             canEdit={song.user_id === me}
           />
         )}

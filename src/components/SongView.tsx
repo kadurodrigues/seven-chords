@@ -1,15 +1,5 @@
-import {
-  AudioLines,
-  Grid2x2,
-  Minus,
-  MonitorPlay,
-  Pause,
-  Play,
-  Plus,
-  Type,
-  type LucideIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pause, Play, Type, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { HeaderTitle } from "@/components/AppHeader";
@@ -21,12 +11,13 @@ import { SCROLL_SPEEDS, useAutoScroll } from "@/hooks/useAutoScroll";
 import { useOnline } from "@/hooks/useOnline";
 import { useStoredState } from "@/hooks/useStoredState";
 import { useWakeLock } from "@/hooks/useWakeLock";
-import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
+import { CapoPicker, KeyPicker, SpeedPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
 import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
 import { saveSongAudio } from "@/lib/audio";
 import type { SongRow } from "@/lib/database.types";
+import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
 import { parseYouTube } from "@/lib/youtube";
@@ -43,8 +34,8 @@ interface SongViewProps {
     >;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
-  /** At the right of the key and capo, e.g. the song's ⋯ menu, which can switch lyric mode. */
-  actions?: (lyricMode: LyricMode) => ReactNode;
+  /** At the right, above the song: the ⋯ menu, which takes over the view's switches. */
+  actions?: (controls: SongViewControls) => ReactNode;
   /** Shown below the song, e.g. a link to the next song in a setlist. */
   footer?: ReactNode;
   /** In a setlist: a pedal press past the end of the song goes to the next one. */
@@ -53,15 +44,22 @@ interface SongViewProps {
   onPrevious?: () => void;
 }
 
-/** Lyrics only: no chords, chord diagrams, key or capo. Remembered on the device. */
-export interface LyricMode {
+/** Something the song's ⋯ menu switches on and off. */
+export interface Toggle {
   on: boolean;
   toggle: () => void;
 }
 
-/** Twelve semitones up or down is the same key, so wrap rather than grow. */
-function wrapTranspose(value: number): number {
-  return value > 11 ? value - 12 : value < -11 ? value + 12 : value;
+/** What the song's ⋯ menu controls about how the song is shown and heard. */
+export interface SongViewControls {
+  /** Lyrics only: no chords, chord diagrams, key or capo. Remembered on the device. */
+  lyricMode: Toggle;
+  /** The chord diagrams column; none in lyric mode or for a song without chords. */
+  chordDiagrams?: Toggle;
+  /** The audio player, when the song has audio. */
+  audio?: Toggle;
+  /** The YouTube player, when the song has a video; disabled offline. */
+  youtube?: Toggle & { disabled: boolean };
 }
 
 export function SongView({
@@ -75,18 +73,16 @@ export function SongView({
   const { transpose, capo } = song;
   // Missing until the chart_capo migration has run.
   const chartCapo = song.chart_capo ?? 0;
-  const setTranspose = (next: number) => onPlaySettingsChange({ transpose: wrapTranspose(next) });
-  const [picker, setPicker] = useState<{ kind: "key" | "capo"; anchor: HTMLElement } | null>(null);
+  const [picker, setPicker] = useState<{
+    kind: "key" | "capo" | "speed";
+    anchor: HTMLElement;
+  } | null>(null);
   const closePicker = useCallback(() => setPicker(null), []);
-  const openPicker = (kind: "key" | "capo", anchor: HTMLElement) =>
+  const openPicker = (kind: "key" | "capo" | "speed", anchor: HTMLElement) =>
     setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
   const [fontStep, setFontStep] = useStoredState("fontStep", 3);
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
-  const lyricMode: LyricMode = {
-    on: lyricsOnlyOn,
-    toggle: () => setLyricsOnly((on) => !on),
-  };
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
   const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
@@ -123,81 +119,44 @@ export function SongView({
   // The key the song sounds in, whatever the capo.
   const key = originalKey && transposeChord(originalKey, transpose);
 
+  const controls: SongViewControls = {
+    lyricMode: { on: lyricsOnlyOn, toggle: () => setLyricsOnly((on) => !on) },
+    ...(!lyricsOnlyOn &&
+      chords.length > 0 && {
+        chordDiagrams: { on: showChords, toggle: () => setShowChords((on) => !on) },
+      }),
+    ...(audioPath && { audio: { on: hearing, toggle: () => setHearing((on) => !on) } }),
+    ...(video && {
+      youtube: {
+        on: listening,
+        toggle: () => setListening((on) => !on),
+        disabled: !online && !listening,
+      },
+    }),
+  };
+
   return (
     <div className="pb-28">
       <HeaderTitle title={song.title} subtitle={song.artist} />
-      {/* Where the title used to be: how the song is played, then the ⋯ menu. */}
+      {/* Where the title used to be: reminders about the song, then the ⋯ menu. */}
       <div className="mx-auto flex max-w-4xl items-center gap-2 px-5 pt-3 pb-5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {lyricsOnlyOn ? (
+          {lyricsOnlyOn && (
             <button
               type="button"
-              onClick={lyricMode.toggle}
-              className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-4 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
+              onClick={controls.lyricMode.toggle}
+              className="flex h-9 items-center gap-2 rounded-full bg-stone-100 px-3.5 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
               title="Show the chords again"
             >
               <Type className="size-4 text-stone-500" aria-hidden />
               Lyric mode
               <span className="text-amber-700 dark:text-amber-400">Show chords</span>
             </button>
-          ) : (
-            <>
-              <Pill label="Transpose">
-                <IconButton
-                  icon={Minus}
-                  label="Transpose down"
-                  onClick={() => setTranspose(transpose - 1)}
-                />
-                {/* Shows the key being played; tapping it opens the key picker. */}
-                <button
-                  type="button"
-                  onClick={(e) => openPicker("key", e.currentTarget)}
-                  aria-expanded={picker?.kind === "key"}
-                  aria-label={key ? `Key ${key}, change key` : "Change key"}
-                  className={`flex h-10 min-w-24 items-baseline justify-center gap-1.5 rounded-full px-2 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
-                    picker?.kind === "key"
-                      ? "bg-stone-200 dark:bg-stone-800"
-                      : "hover:bg-stone-200 dark:hover:bg-stone-800"
-                  }`}
-                >
-                  {key ? (
-                    <>
-                      <span className="text-sm font-normal text-stone-500">Key</span>
-                      <span className="text-chord">{key}</span>
-                    </>
-                  ) : (
-                    <span className="text-sm font-normal text-stone-500">Transpose</span>
-                  )}
-                  {transpose !== 0 && (
-                    <span className="text-xs text-stone-500 tabular-nums">
-                      {transpose > 0 ? `+${transpose}` : transpose}
-                    </span>
-                  )}
-                </button>
-                <IconButton
-                  icon={Plus}
-                  label="Transpose up"
-                  onClick={() => setTranspose(transpose + 1)}
-                />
-              </Pill>
-              <button
-                type="button"
-                onClick={(e) => openPicker("capo", e.currentTarget)}
-                aria-expanded={picker?.kind === "capo"}
-                className={`flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
-                  capo > 0
-                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
-                    : "border border-dashed border-stone-300 text-stone-500 hover:border-amber-500 hover:text-amber-700 dark:border-stone-600 dark:text-stone-400 dark:hover:text-amber-300"
-                }`}
-              >
-                {capo > 0 ? `Capo ${capo}` : "Add capo"}
-              </button>
-            </>
           )}
           <IntroBadge intro={song.intro} />
           <SingerBadge singer={song.singer} />
         </div>
-        {actions?.(lyricMode)}
+        {actions?.(controls)}
       </div>
 
       <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">
@@ -227,6 +186,53 @@ export function SongView({
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+          {!lyricsOnlyOn && (
+            <>
+              <Pill label="Key">
+                {/* Shows the key being played; tapping it opens the key picker. */}
+                <PickerButton
+                  open={picker?.kind === "key"}
+                  onClick={(e) => openPicker("key", e.currentTarget)}
+                  label={key ? `Key ${key}, change key` : "Change key"}
+                >
+                  {key ? (
+                    <>
+                      <span className="text-sm font-normal text-stone-500">Key</span>
+                      <span className="text-chord">{key}</span>
+                    </>
+                  ) : (
+                    <span className="text-sm font-normal text-stone-500">Transpose</span>
+                  )}
+                  {transpose !== 0 && (
+                    <span className="text-xs text-stone-500 tabular-nums">
+                      {transpose > 0 ? `+${transpose}` : transpose}
+                    </span>
+                  )}
+                </PickerButton>
+              </Pill>
+              <Pill label="Capo">
+                <PickerButton
+                  open={picker?.kind === "capo"}
+                  onClick={(e) => openPicker("capo", e.currentTarget)}
+                  label={
+                    capo > 0 ? `Capo on the ${ordinalFret(capo)} fret, change capo` : "Add capo"
+                  }
+                >
+                  {capo > 0 ? (
+                    <>
+                      <span className="text-sm font-normal text-stone-500">Capo</span>
+                      <span className="text-amber-700 dark:text-amber-400">
+                        {ordinalFret(capo)} fret
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-sm font-normal text-stone-500">No capo</span>
+                  )}
+                </PickerButton>
+              </Pill>
+            </>
+          )}
+
           <Pill label="Text size">
             <TextButton
               label="Smaller text"
@@ -249,56 +255,15 @@ export function SongView({
               onClick={() => setPlaying((p) => !p)}
               active={playing}
             />
-            <IconButton
-              icon={Minus}
-              label="Slower"
-              onClick={() => setSpeed((s) => Math.max(1, s - 1))}
-            />
-            <span className="px-0.5 text-center whitespace-nowrap">
-              <span className="text-sm text-stone-500">Speed</span>{" "}
-              <span className="font-semibold tabular-nums">{speed}</span>
-            </span>
-            <IconButton
-              icon={Plus}
-              label="Faster"
-              onClick={() => setSpeed((s) => Math.min(SCROLL_SPEEDS.length, s + 1))}
-            />
+            <PickerButton
+              open={picker?.kind === "speed"}
+              onClick={(e) => openPicker("speed", e.currentTarget)}
+              label={`Scroll speed ${speed}, change speed`}
+            >
+              <span className="text-sm font-normal text-stone-500">Speed</span>
+              <span className="tabular-nums">{speed}</span>
+            </PickerButton>
           </Pill>
-
-          {(audioPath || video) && (
-            <Pill label="Listen">
-              {audioPath && (
-                <ListenButton
-                  icon={AudioLines}
-                  label="Audio"
-                  title="Play the audio, in a key of its own"
-                  active={hearing}
-                  onClick={() => setHearing((h) => !h)}
-                />
-              )}
-              {video && (
-                <ListenButton
-                  icon={MonitorPlay}
-                  label="YouTube"
-                  title={online ? "Play the YouTube video" : "YouTube needs an internet connection"}
-                  active={listening}
-                  disabled={!online && !listening}
-                  onClick={() => setListening((l) => !l)}
-                />
-              )}
-            </Pill>
-          )}
-
-          {!lyricsOnlyOn && (
-            <Pill label="View">
-              <IconButton
-                icon={Grid2x2}
-                label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
-                onClick={() => setShowChords((s) => !s)}
-                active={showChords}
-              />
-            </Pill>
-          )}
         </div>
       </nav>
 
@@ -318,7 +283,7 @@ export function SongView({
       )}
 
       {picker?.kind === "key" && (
-        <Popover anchor={picker.anchor} placement="below" label="Change key" onClose={closePicker}>
+        <Popover anchor={picker.anchor} placement="above" label="Change key" onClose={closePicker}>
           <KeyPicker
             originalKey={originalKey}
             transpose={transpose}
@@ -327,12 +292,22 @@ export function SongView({
         </Popover>
       )}
       {picker?.kind === "capo" && (
-        <Popover anchor={picker.anchor} placement="below" label="Capo" onClose={closePicker}>
+        <Popover anchor={picker.anchor} placement="above" label="Capo" onClose={closePicker}>
           <CapoPicker
             capo={capo}
             soundingKey={key}
             onChange={(next) => onPlaySettingsChange({ capo: next })}
           />
+        </Popover>
+      )}
+      {picker?.kind === "speed" && (
+        <Popover
+          anchor={picker.anchor}
+          placement="above"
+          label="Scroll speed"
+          onClose={closePicker}
+        >
+          <SpeedPicker speed={speed} speeds={SCROLL_SPEEDS.length} onChange={setSpeed} />
         </Popover>
       )}
     </div>
@@ -417,37 +392,31 @@ function IconButton({
   );
 }
 
-/** Opens or closes a player: the recording or the YouTube video. */
-function ListenButton({
-  icon: Icon,
-  label,
-  title,
-  active,
-  disabled = false,
+/** A toolbar button showing a setting, like "Key G", that opens its picker. */
+function PickerButton({
+  open,
   onClick,
+  label,
+  children,
 }: {
-  icon: LucideIcon;
+  open: boolean;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   label: string;
-  title: string;
-  active: boolean;
-  disabled?: boolean;
-  onClick: () => void;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
-      aria-pressed={active}
-      title={title}
+      aria-expanded={open}
+      aria-haspopup="dialog"
       aria-label={label}
-      // Icon only on narrower screens, so the toolbar stays on one line.
-      className={`flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-2.5 font-semibold transition-colors disabled:opacity-40 lg:px-3 ${
-        active ? "bg-amber-500 text-stone-950" : "hover:bg-stone-200 dark:hover:bg-stone-800"
+      title={label}
+      className={`flex h-10 items-baseline justify-center gap-1.5 rounded-full px-3 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
+        open ? "bg-stone-200 dark:bg-stone-800" : "hover:bg-stone-200 dark:hover:bg-stone-800"
       }`}
     >
-      <Icon className="size-5" aria-hidden />
-      <span className="hidden lg:inline">{label}</span>
+      {children}
     </button>
   );
 }

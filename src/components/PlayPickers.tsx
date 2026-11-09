@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ordinalFret } from "@/lib/frets";
 import { keyOptions, nearest } from "@/lib/keys";
 
 const cell =
@@ -89,7 +90,10 @@ export function CapoPicker({
 }) {
   return (
     <div>
-      <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Capo">
+      <p className="mb-2 px-1 text-sm font-semibold text-stone-600 dark:text-stone-300">
+        {capo > 0 ? `Capo on the ${ordinalFret(capo)} fret` : "No capo"}
+      </p>
+      <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Capo fret">
         {Array.from({ length: 11 }, (_, fret) => (
           <button
             key={fret}
@@ -99,7 +103,7 @@ export function CapoPicker({
             onClick={() => onChange(fret)}
             className={`${cell} ${capo === fret ? chosen : idle} ${fret === 0 ? "col-span-2" : ""}`}
           >
-            {fret === 0 ? "No capo" : fret}
+            {fret === 0 ? "No capo" : ordinalFret(fret)}
           </button>
         ))}
       </div>
@@ -133,5 +137,54 @@ function ResetButton({
       <RotateCcw className="size-4" aria-hidden />
       {children}
     </button>
+  );
+}
+
+/** The auto-scroll speed picker: slower and faster, and every speed in a grid. */
+export function SpeedPicker({
+  speed,
+  speeds,
+  onChange,
+}: {
+  speed: number;
+  /** How many speeds there are, numbered from 1. */
+  speeds: number;
+  onChange: (speed: number) => void;
+}) {
+  return (
+    <div>
+      <div className="mb-2 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          className={`${cell} ${idle} disabled:opacity-40`}
+          disabled={speed <= 1}
+          onClick={() => onChange(speed - 1)}
+        >
+          Slower
+        </button>
+        <button
+          type="button"
+          className={`${cell} ${idle} disabled:opacity-40`}
+          disabled={speed >= speeds}
+          onClick={() => onChange(speed + 1)}
+        >
+          Faster
+        </button>
+      </div>
+      <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Scroll speed">
+        {Array.from({ length: speeds }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={speed === n}
+            onClick={() => onChange(n)}
+            className={`${cell} tabular-nums ${speed === n ? chosen : idle}`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

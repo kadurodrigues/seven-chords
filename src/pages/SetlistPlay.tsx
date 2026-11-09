@@ -86,13 +86,13 @@ export function SetlistPlay() {
         onNext={onNext}
         onPrevious={onPrevious}
         // A bandmate's song can be played but not edited.
-        actions={(lyricMode) => (
+        actions={(controls) => (
           <SongActions
             song={song}
             place="song"
             afterDelete={base}
             returnTo={`${base}/play/${index + 1}`}
-            lyricMode={lyricMode}
+            controls={controls}
             canEdit={song.user_id === me}
           />
         )}
