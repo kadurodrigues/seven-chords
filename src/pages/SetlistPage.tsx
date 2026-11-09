@@ -31,8 +31,10 @@ import {
   useRemoveFromSetlist,
   useSetlist,
 } from "@/lib/setlists";
+import { useOnline } from "@/hooks/useOnline";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
+import { saveSongAudio } from "@/lib/audio";
 import { useMarkShareSeen, useRemoveShare, useShares } from "@/lib/shares";
 import { useSongs } from "@/lib/songs";
 
@@ -66,6 +68,17 @@ export function SetlistPage() {
   useEffect(() => {
     if (unseen) markShareSeen(unseen);
   }, [unseen, markShareSeen]);
+
+  // Opening a setlist saves its songs' recordings on the device, so the whole set
+  // plays at the gig with no connection.
+  const online = useOnline();
+  const audioPaths = (entries ?? [])
+    .map((entry) => songs.data?.find((song) => song.id === entry.song_id)?.audio_path ?? "")
+    .filter(Boolean)
+    .join("\n");
+  useEffect(() => {
+    if (online && audioPaths) void saveSongAudio(audioPaths.split("\n"));
+  }, [online, audioPaths]);
 
   if (!setlist)
     return (

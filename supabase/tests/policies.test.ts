@@ -42,6 +42,25 @@ const SUPABASE_STUBS = `
   $$;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
   grant usage on schema public to anon, authenticated;
+  create schema storage;
+  grant usage on schema storage to anon, authenticated;
+  create table storage.buckets (
+    id text primary key, name text not null, public boolean not null default false,
+    file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text not null,
+    owner uuid default auth.uid()
+  );
+  alter table storage.objects enable row level security;
+  grant select, insert, update, delete on storage.objects to anon, authenticated;
+  -- As Supabase defines it: the folders in an object's path, without the file name.
+  create function storage.foldername(name text) returns text[] language sql immutable as $$
+    select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
+  $$;
+  grant execute on function storage.foldername(text) to anon, authenticated;
   insert into auth.users values ('${A}'), ('${B}'), ('${C}');
 `;
 
@@ -346,5 +365,74 @@ describe("invite-only sign-up", () => {
   test("signed-in and signed-out users can't ask who's invited", async () => {
     await expect(signUp("new@outlook.com", "authenticated")).rejects.toThrow(/permission denied/);
     await expect(signUp("new@outlook.com", "anon")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("song audio", () => {
+  const SONG = "99999999-9999-9999-9999-999999999991";
+  const GIG = "99999999-9999-9999-9999-999999999992";
+  const path = (owner: string, song: string) => `${owner}/${song}/take.mp3`;
+  const upload = (user: string, name: string) =>
+    as(user, "insert into storage.objects (bucket_id, name) values ('song-audio', $1)", [name]);
+  const visible = async (user: string) =>
+    (await as(user, "select name from storage.objects order by name")).rows;
+
+  beforeAll(async () => {
+    await as(A, "insert into public.songs (id, title) values ($1, 'With audio')", [SONG]);
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Audio gig', '2026-12-05')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_songs (setlist_id, song_id, position) values ($1, $2, 1)",
+      [GIG, SONG],
+    );
+  });
+
+  test("the bucket is private and takes MP3 and M4A only", async () => {
+    expect((await db.query("select public, allowed_mime_types from storage.buckets")).rows).toEqual(
+      [{ public: false, allowed_mime_types: ["audio/mpeg", "audio/mp4"] }],
+    );
+  });
+
+  test("the owner uploads into their own song's folder only", async () => {
+    await upload(A, path(A, SONG));
+    await expect(upload(B, path(B, SONG))).rejects.toThrow(/row-level security/);
+    await expect(upload(B, path(A, SONG))).rejects.toThrow(/row-level security/);
+    await expect(upload(A, `${A}/not-a-song/take.mp3`)).rejects.toThrow(/row-level security/);
+    await expect(upload(A, "take.mp3")).rejects.toThrow(/row-level security/);
+  });
+
+  test("only the owner hears it until the song is shared", async () => {
+    expect(await visible(A)).toEqual([{ name: path(A, SONG) }]);
+    expect(await visible(B)).toEqual([]);
+    expect(await visible(C)).toEqual([]);
+  });
+
+  test("a bandmate hears a shared song's audio but can't remove it", async () => {
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [GIG],
+    );
+    expect(await visible(B)).toEqual([{ name: path(A, SONG) }]);
+    expect(await visible(C)).toEqual([]);
+    await as(B, "delete from storage.objects");
+    expect(await visible(A)).toEqual([{ name: path(A, SONG) }]);
+  });
+
+  test("the owner can remove it, even after the song is gone", async () => {
+    await as(A, "delete from public.songs where id = $1", [SONG]);
+    expect(await visible(B)).toEqual([]);
+    await as(A, "delete from storage.objects where name = $1", [path(A, SONG)]);
+    expect((await db.query("select name from storage.objects")).rows).toEqual([]);
+  });
+
+  test("signed-out visitors can't upload", async () => {
+    await expect(upload(null as unknown as string, path(A, SONG))).rejects.toThrow(
+      /row-level security/,
+    );
   });
 });

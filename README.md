@@ -9,6 +9,8 @@ on a music stand.
   positions, and title, artist and key fill in from the chart's header.
 - Read lyrics with chords above them and diagrams of the song's chords alongside.
 - Transpose, auto-scroll, and keep the screen awake while playing.
+- Attach a recording (MP3 or M4A) to rehearse with: it plays in whatever key the song is
+  set to, at its own tempo, and is saved on the device so it plays offline.
 - Group songs into setlists by gig name and date.
 
 ## Stack

@@ -3,13 +3,21 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { removeSongAudio, songAudioPaths, uploadSongAudio } from "./audio";
 import type { SongRow, SongSettingsRow } from "./database.types";
 import { supabase } from "./supabase";
 
 export type Song = SongRow;
 export type SongFields = Pick<
   Song,
-  "title" | "artist" | "key" | "chart_capo" | "content" | "youtube_url" | "intro"
+  | "title"
+  | "artist"
+  | "key"
+  | "chart_capo"
+  | "content"
+  | "youtube_url"
+  | "intro"
+  | "audio_transpose"
 >;
 
 export const songsKey = ["songs"] as const;
@@ -40,8 +48,8 @@ export function useSaveSong() {
     }: {
       id?: string;
       /** Newer columns may be left out, so saving works before their migrations have run. */
-      fields: Omit<SongFields, "youtube_url" | "intro"> &
-        Partial<Pick<SongFields, "youtube_url" | "intro">> &
+      fields: Omit<SongFields, "youtube_url" | "intro" | "audio_transpose"> &
+        Partial<Pick<SongFields, "youtube_url" | "intro" | "audio_transpose">> &
         Partial<Pick<Song, "capo">>;
     }) => {
       const query = id
@@ -63,13 +71,50 @@ export function useDeleteSong() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      const owner = queryClient.getQueryData<Song[]>(songsKey)?.find((s) => s.id === id)?.user_id;
       const { error } = await supabase.from("songs").delete().eq("id", id);
       if (error) throw error;
+      // Its recordings go too; one left behind only takes up space, so failures are ignored.
+      if (owner)
+        await songAudioPaths(owner, id)
+          .then(removeSongAudio)
+          .catch(() => undefined);
     },
     onSuccess: (_, id) => {
       queryClient.setQueryData<Song[]>(songsKey, (songs = []) => songs.filter((s) => s.id !== id));
       // The database also took the song out of every setlist.
       void queryClient.invalidateQueries({ queryKey: ["setlist_songs"] });
+    },
+  });
+}
+
+/**
+ * Attaches a recording to a song (a File), or takes it off (null). The new file is
+ * uploaded before the song points at it, and the old one removed after, so the
+ * song never points at a missing file.
+ */
+export function useSetSongAudio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ song, file }: { song: Song; file: File | null }) => {
+      const path = file ? await uploadSongAudio(song.user_id, song.id, file) : "";
+      const { data, error } = await supabase
+        .from("songs")
+        .update({ audio_path: path })
+        .eq("id", song.id)
+        .select()
+        .single();
+      if (error) {
+        if (path) await removeSongAudio([path]).catch(() => undefined);
+        throw error;
+      }
+      if (song.audio_path) await removeSongAudio([song.audio_path]).catch(() => undefined);
+      return data;
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Song[]>(songsKey, (songs = []) =>
+        songs.map((s) => (s.id === saved.id ? saved : s)),
+      );
     },
   });
 }

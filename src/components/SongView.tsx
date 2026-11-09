@@ -1,6 +1,16 @@
-import { Grid2x2, Minus, MonitorPlay, Pause, Play, Plus, type LucideIcon } from "lucide-react";
+import {
+  AudioLines,
+  Grid2x2,
+  Minus,
+  MonitorPlay,
+  Pause,
+  Play,
+  Plus,
+  type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { AudioPlayer } from "@/components/AudioPlayer";
 import { ChordDiagram } from "@/components/ChordDiagram";
 import { IntroBadge } from "@/components/IntroBadge";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
@@ -13,7 +23,9 @@ import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
 import { guessKey, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
+import { saveSongAudio } from "@/lib/audio";
 import type { SongRow } from "@/lib/database.types";
+import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
 import { parseYouTube } from "@/lib/youtube";
 
@@ -21,7 +33,9 @@ const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
 interface SongViewProps {
   song: Pick<SongRow, "title" | "artist" | "key" | "capo" | "transpose" | "content"> &
-    Partial<Pick<SongRow, "youtube_url" | "chart_capo" | "intro">>;
+    Partial<
+      Pick<SongRow, "youtube_url" | "chart_capo" | "intro" | "audio_path" | "audio_transpose">
+    >;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
   /** Shown after the title, e.g. the song's ⋯ menu. */
@@ -61,7 +75,15 @@ export function SongView({
   const [playing, setPlaying] = useState(false);
   const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
   const [listening, setListening] = useState(false);
+  const audioPath = song.audio_path ?? "";
+  const [hearing, setHearing] = useState(false);
   const online = useOnline();
+
+  // A song's recording is saved on the device the first time the song is opened
+  // online, so it plays at a gig with no connection.
+  useEffect(() => {
+    if (audioPath && online) void saveSongAudio([audioPath]);
+  }, [audioPath, online]);
 
   useWakeLock();
   useAutoScroll(
@@ -135,7 +157,7 @@ export function SongView({
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
           <Pill label="Transpose">
             <IconButton
               icon={Minus}
@@ -213,23 +235,27 @@ export function SongView({
             />
           </Pill>
 
-          {video && (
-            <Pill label="YouTube">
-              <button
-                type="button"
-                onClick={() => setListening((l) => !l)}
-                disabled={!online && !listening}
-                aria-pressed={listening}
-                title={online ? "Play the YouTube video" : "YouTube needs an internet connection"}
-                className={`flex h-10 items-center gap-2 rounded-full px-3 font-semibold transition-colors disabled:opacity-40 ${
-                  listening
-                    ? "bg-amber-500 text-stone-950"
-                    : "hover:bg-stone-200 dark:hover:bg-stone-800"
-                }`}
-              >
-                <MonitorPlay className="size-5" aria-hidden />
-                YouTube
-              </button>
+          {(audioPath || video) && (
+            <Pill label="Listen">
+              {audioPath && (
+                <ListenButton
+                  icon={AudioLines}
+                  label="Audio"
+                  title="Play the audio, in a key of its own"
+                  active={hearing}
+                  onClick={() => setHearing((h) => !h)}
+                />
+              )}
+              {video && (
+                <ListenButton
+                  icon={MonitorPlay}
+                  label="YouTube"
+                  title={online ? "Play the YouTube video" : "YouTube needs an internet connection"}
+                  active={listening}
+                  disabled={!online && !listening}
+                  onClick={() => setListening((l) => !l)}
+                />
+              )}
             </Pill>
           )}
 
@@ -244,6 +270,17 @@ export function SongView({
         </div>
       </nav>
 
+      {audioPath && hearing && (
+        <AudioPlayer
+          key={audioPath}
+          path={audioPath}
+          title={song.title}
+          originalKey={originalKey || ""}
+          chordSemitones={nearest(transpose)}
+          defaultSemitones={song.audio_transpose ?? 0}
+          onClose={() => setHearing(false)}
+        />
+      )}
       {video && listening && (
         <YouTubePlayer video={video} title={song.title} onClose={() => setListening(false)} />
       )}
@@ -344,6 +381,41 @@ function IconButton({
       }`}
     >
       <Icon className="size-5" aria-hidden />
+    </button>
+  );
+}
+
+/** Opens or closes a player: the recording or the YouTube video. */
+function ListenButton({
+  icon: Icon,
+  label,
+  title,
+  active,
+  disabled = false,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  title: string;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      title={title}
+      aria-label={label}
+      // Icon only on narrower screens, so the toolbar stays on one line.
+      className={`flex h-10 min-w-10 items-center justify-center gap-2 rounded-full px-2.5 font-semibold transition-colors disabled:opacity-40 lg:px-3 ${
+        active ? "bg-amber-500 text-stone-950" : "hover:bg-stone-200 dark:hover:bg-stone-800"
+      }`}
+    >
+      <Icon className="size-5" aria-hidden />
+      <span className="hidden lg:inline">{label}</span>
     </button>
   );
 }

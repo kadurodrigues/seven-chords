@@ -17,7 +17,9 @@ import { SetlistPage } from "./pages/SetlistPage";
 import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
 import { SongPage } from "./pages/SongPage";
+import { clearSongAudio, pruneSongAudio } from "./lib/audio";
 import { deviceStorage } from "./lib/borrowedDevice";
+import { useSongs } from "./lib/songs";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -41,12 +43,26 @@ const queryClient = new QueryClient({
 // borrowed device, only until the browser closes.
 const persister = createSyncStoragePersister({ storage: deviceStorage, key: "seven-chords" });
 
-/** Signing out forgets this device's copy of the library. */
+/** Signing out forgets this device's copy of the library, recordings included. */
 function ClearCacheOnSignOut() {
   const { status } = useAuth();
   useEffect(() => {
-    if (status === "signed-out") queryClient.clear();
+    if (status !== "signed-out") return;
+    queryClient.clear();
+    void clearSongAudio();
   }, [status]);
+  return status === "signed-in" ? <PruneSongAudio /> : null;
+}
+
+/** Saved recordings of songs that were deleted, lost their recording or stopped being shared go. */
+function PruneSongAudio() {
+  const { data, isFetchedAfterMount, isError } = useSongs();
+  const inUse = data?.map((song) => song.audio_path ?? "").join("\n");
+  useEffect(() => {
+    // Only from a fresh list: the copy kept on the device may be out of date.
+    if (isFetchedAfterMount && !isError && inUse !== undefined)
+      void pruneSongAudio(inUse.split("\n"));
+  }, [isFetchedAfterMount, isError, inUse]);
   return null;
 }
 

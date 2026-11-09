@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   ChevronDown,
   Eye,
   FileUp,
@@ -7,6 +8,8 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Undo2,
+  Upload,
   Users,
   Wand2,
 } from "lucide-react";
@@ -18,21 +21,30 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { HeaderBack } from "@/components/AppHeader";
 import { IntroIcon } from "@/components/IntroBadge";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
+import { audioFileProblem } from "@/lib/audio";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
 import { INTROS, introFor } from "@/lib/intro";
+import { keyOptions } from "@/lib/keys";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
-import { useDeleteSong, useSaveSong, useSong, type Song, type SongFields } from "@/lib/songs";
+import {
+  useDeleteSong,
+  useSaveSong,
+  useSetSongAudio,
+  useSong,
+  type Song,
+  type SongFields,
+} from "@/lib/songs";
 
 const EMPTY: SongFields = {
   title: "",
@@ -42,6 +54,7 @@ const EMPTY: SongFields = {
   content: "",
   youtube_url: "",
   intro: "",
+  audio_transpose: 0,
 };
 
 /** /songs/new and /songs/:id/edit. */
@@ -67,6 +80,12 @@ function SongForm({ song }: { song?: Song }) {
   const setlists = useOwnSetlists();
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
+  const setAudio = useSetSongAudio();
+  // A recording that couldn't be uploaded when the song was first saved.
+  const { state } = useLocation() as { state: { audioError?: string } | null };
+  /** A recording to attach on save (a File), to take off (null), or no change (undefined). */
+  const [audio, setAudioChange] = useState<File | null | undefined>(undefined);
+  const [audioError, setAudioError] = useState(state?.audioError ?? "");
   const { confirm, dialog } = useConfirm();
   const initial: SongFields = song
     ? {
@@ -79,6 +98,8 @@ function SongForm({ song }: { song?: Song }) {
         // Missing until the youtube_url migration has run.
         youtube_url: song.youtube_url ?? "",
         intro: song.intro ?? "",
+        // Missing until the audio_transpose migration has run.
+        audio_transpose: song.audio_transpose ?? 0,
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
@@ -91,7 +112,7 @@ function SongForm({ song }: { song?: Song }) {
   const shapesKey = guessKey(parsed);
   const keyGuess = shapesKey && transposeChord(shapesKey, fields.chart_capo);
   const video = parseYouTube(fields.youtube_url);
-  const dirty = JSON.stringify(fields) !== JSON.stringify(initial);
+  const dirty = JSON.stringify(fields) !== JSON.stringify(initial) || audio !== undefined;
   // Opened from a setlist: back there, rather than to the song's own screen.
   const back = params.get("back");
   const returnTo = back?.startsWith("/") && !back.startsWith("//") ? back : null;
@@ -173,7 +194,7 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, intro, ...rest } = fields;
+    const { youtube_url, intro, audio_transpose, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -190,10 +211,28 @@ function SongForm({ song }: { song?: Song }) {
           // database without the column yet.
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
           ...((intro || song?.intro) && { intro }),
+          ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
         },
       })
       .catch(() => null);
     if (!saved) return;
+    if (audio !== undefined) {
+      setAudioError("");
+      const attached = await setAudio.mutateAsync({ song: saved, file: audio }).then(
+        () => true,
+        (e: unknown) => {
+          const message = `The song is saved, but the audio couldn't be ${
+            audio ? "uploaded" : "removed"
+          }: ${e instanceof Error ? e.message : "unknown error"}. Try again.`;
+          // A new song now exists: carry on editing it there.
+          if (song) setAudioError(message);
+          else
+            navigate(`/songs/${saved.id}/edit`, { replace: true, state: { audioError: message } });
+          return false;
+        },
+      );
+      if (!attached) return;
+    }
     if (setlist) {
       const added = await addToSetlist
         .mutateAsync({ setlistId: setlist.id, songIds: [saved.id] })
@@ -240,7 +279,7 @@ function SongForm({ song }: { song?: Song }) {
   };
 
   const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";
-  const busy = save.isPending || addToSetlist.isPending;
+  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending;
   const error = save.error ?? remove.error ?? addToSetlist.error;
 
   return (
@@ -329,6 +368,18 @@ function SongForm({ song }: { song?: Song }) {
         </div>
 
         <YouTubeField value={fields.youtube_url} onChange={(value) => set("youtube_url", value)} />
+        <AudioField
+          attached={Boolean(song?.audio_path)}
+          change={audio}
+          onChange={(change) => {
+            setAudioChange(change);
+            setAudioError("");
+          }}
+          error={audioError}
+          songKey={fields.key.trim() || keyGuess || ""}
+          semitones={fields.audio_transpose}
+          onSemitonesChange={(value) => set("audio_transpose", value)}
+        />
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -454,7 +505,9 @@ function SongForm({ song }: { song?: Song }) {
             Cancel
           </button>
           <button type="submit" className={`${primaryButton} min-w-0`} disabled={busy}>
-            <span className="truncate">{busy ? "Saving…" : saveLabel}</span>
+            <span className="truncate">
+              {setAudio.isPending ? "Uploading…" : busy ? "Saving…" : saveLabel}
+            </span>
           </button>
         </div>
       </div>
@@ -516,6 +569,152 @@ function IntroField({ value, onChange }: { value: string; onChange: (value: stri
       </select>
       {/* The browser's own arrow sits against the edge; this one is spaced like the
           rest, over the select so a click on it still opens the list. */}
+      <ChevronDown
+        className="pointer-events-none absolute right-4 size-4 text-stone-500"
+        aria-hidden
+      />
+    </label>
+  );
+}
+
+/**
+ * A recording to rehearse with, played on the song screen in whatever key the song
+ * is set to. Uploaded when the song is saved.
+ */
+function AudioField({
+  attached,
+  change,
+  onChange,
+  error,
+  songKey,
+  semitones,
+  onSemitonesChange,
+}: {
+  /** Whether the saved song has a recording. */
+  attached: boolean;
+  change: File | null | undefined;
+  onChange: (change: File | null | undefined) => void;
+  error: string;
+  /** The key the song (and so the audio) is in, to name the keys it can play in. */
+  songKey: string;
+  /** The key the audio plays in, as half steps from the song's key. */
+  semitones: number;
+  onSemitonesChange: (semitones: number) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState("");
+  const pick = (file: File | undefined) => {
+    if (!file) return;
+    const why = audioFileProblem(file);
+    setProblem(why ?? "");
+    if (!why) onChange(file);
+  };
+  const has = change instanceof File || (attached && change !== null);
+  const smallButton =
+    "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 dark:text-stone-300 dark:hover:bg-stone-800";
+
+  return (
+    <div className="mt-3">
+      <div className="flex min-h-11 max-w-xl flex-wrap items-center gap-2 rounded-3xl border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700">
+        <AudioLines className="size-5 shrink-0 text-stone-500" aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-stone-600 dark:text-stone-300">
+          {change instanceof File ? (
+            <>
+              {change.name}{" "}
+              <span className="text-sm text-stone-400">
+                ({(change.size / 1024 / 1024).toFixed(1)} MB, uploads when you save)
+              </span>
+            </>
+          ) : change === null ? (
+            <span className="text-stone-500">The audio is removed when you save</span>
+          ) : attached ? (
+            "Audio attached"
+          ) : (
+            <span className="text-stone-400 dark:text-stone-600">
+              Audio to rehearse with, MP3 or M4A (optional)
+            </span>
+          )}
+        </span>
+        <input
+          ref={input}
+          type="file"
+          accept=".mp3,.m4a,audio/mpeg,audio/mp4,audio/x-m4a"
+          className="hidden"
+          onChange={(e) => {
+            pick(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        {change !== undefined && (
+          <button type="button" onClick={() => onChange(undefined)} className={smallButton}>
+            <Undo2 className="size-4" aria-hidden /> Undo
+          </button>
+        )}
+        <button type="button" onClick={() => input.current?.click()} className={smallButton}>
+          <Upload className="size-4" aria-hidden /> {has ? "Replace" : "Choose file"}
+        </button>
+        {has && (
+          <button
+            type="button"
+            onClick={() => onChange(attached ? null : undefined)}
+            className={smallButton}
+            aria-label="Remove audio"
+            title="Remove audio"
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        )}
+      </div>
+      {has && <AudioKeyField songKey={songKey} value={semitones} onChange={onSemitonesChange} />}
+      {(problem || error) && (
+        <p className="mt-2 px-4 text-sm text-red-600 dark:text-red-400" role="alert">
+          {problem || error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The key the audio plays in: named keys when the song has a key, half steps otherwise. */
+function AudioKeyField({
+  songKey,
+  value,
+  onChange,
+}: {
+  songKey: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const keys = keyOptions(songKey);
+  const offset = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  const options =
+    keys.length > 0
+      ? [...keys]
+          .sort((a, b) => a.transpose - b.transpose)
+          .map((k) => ({
+            value: k.transpose,
+            label:
+              k.transpose === 0 ? `${k.name} (as recorded)` : `${k.name} (${offset(k.transpose)})`,
+          }))
+      : Array.from({ length: 12 }, (_, i) => i - 5).map((n) => ({
+          value: n,
+          label: n === 0 ? "As recorded" : `${offset(n)} half steps`,
+        }));
+  return (
+    <label className="relative mt-2 ml-4 inline-flex h-10 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
+      <span className="text-sm text-stone-500 dark:text-stone-400">Audio plays in</span>
+      <select
+        className="h-full cursor-pointer appearance-none rounded-r-full bg-transparent pr-10 font-semibold outline-none"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label="Key the audio plays in"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
       <ChevronDown
         className="pointer-events-none absolute right-4 size-4 text-stone-500"
         aria-hidden
