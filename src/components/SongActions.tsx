@@ -7,6 +7,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Type,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useState } from "react";
@@ -17,13 +18,15 @@ import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/
 import { useDeleteSong, type Song } from "@/lib/songs";
 
 import { useConfirm } from "./ConfirmDialog";
+import type { LyricMode } from "./SongView";
 import { Popover } from "./Popover";
 import { iconButton } from "./ui";
 
 /**
  * The ⋯ button for one song. In a list it's about where the song is used: add it
  * to a setlist (inside a setlist, also take it out of that one), or delete it. On a
- * song's own screen it's about the song itself: edit it or delete it.
+ * song's own screen it's about the song itself: lyric mode, and for your own songs
+ * edit or delete.
  */
 export function SongActions({
   song,
@@ -31,6 +34,8 @@ export function SongActions({
   afterDelete,
   onRemoveFromSetlist,
   returnTo,
+  lyricMode,
+  canEdit = true,
 }: {
   song: Song;
   place: "list" | "song";
@@ -40,6 +45,10 @@ export function SongActions({
   onRemoveFromSetlist?: () => void;
   /** Where the editor goes back to, when not the song's own screen. */
   returnTo?: string;
+  /** On a song's screen: adds the lyric mode switch. */
+  lyricMode?: LyricMode;
+  /** False for a bandmate's song, which can be played but not changed. */
+  canEdit?: boolean;
 }) {
   const navigate = useNavigate();
   const remove = useDeleteSong();
@@ -92,7 +101,19 @@ export function SongActions({
         >
           {view === "actions" ? (
             <>
-              {place === "song" ? (
+              {lyricMode && (
+                <Item
+                  icon={Type}
+                  checked={lyricMode.on}
+                  onClick={() => {
+                    close();
+                    lyricMode.toggle();
+                  }}
+                >
+                  Lyric mode
+                </Item>
+              )}
+              {!canEdit ? null : place === "song" ? (
                 <Item
                   icon={Pencil}
                   to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
@@ -115,10 +136,14 @@ export function SongActions({
                   Remove from setlist
                 </Item>
               )}
-              <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
-              <Item icon={Trash2} onClick={destroy} danger>
-                Delete
-              </Item>
+              {canEdit && (
+                <>
+                  <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
+                  <Item icon={Trash2} onClick={destroy} danger>
+                    Delete
+                  </Item>
+                </>
+              )}
             </>
           ) : (
             <SetlistChoices song={song} onBack={() => setView("actions")} onDone={close} />
@@ -236,12 +261,15 @@ function Item({
   to,
   onClick,
   danger = false,
+  checked,
   children,
 }: {
   icon: LucideIcon;
   to?: string;
   onClick?: () => void;
   danger?: boolean;
+  /** Makes it a switch, ticked while on. */
+  checked?: boolean;
   children: string;
 }) {
   const className = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${
@@ -254,9 +282,16 @@ function Item({
       {children}
     </Link>
   ) : (
-    <button type="button" role="menuitem" onClick={onClick} className={className}>
+    <button
+      type="button"
+      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={checked}
+      onClick={onClick}
+      className={className}
+    >
       {icon}
-      {children}
+      <span className="flex-1">{children}</span>
+      {checked && <Check className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />}
     </button>
   );
 }

@@ -148,6 +148,26 @@ export function transposeSong(song: ParsedSong, semitones: number): ParsedSong {
   };
 }
 
+/**
+ * The song with only its words: chords, chord-only lines and tabs go, section
+ * names stay, and the blank lines left behind collapse into one.
+ */
+export function lyricsOnly(song: ParsedSong): ParsedSong {
+  const lines: SongLine[] = [];
+  for (const line of song.lines) {
+    if (line.type === "chords" || line.type === "tab") continue;
+    if (line.type === "lyrics") {
+      const text = line.segments.map((s) => s.text).join("");
+      if (text.trim()) lines.push({ type: "lyrics", segments: [{ text }] });
+      continue;
+    }
+    if (line.type === "empty" && (lines.length === 0 || lines.at(-1)!.type === "empty")) continue;
+    lines.push(line);
+  }
+  while (lines.at(-1)?.type === "empty") lines.pop();
+  return { meta: song.meta, lines };
+}
+
 /** True when the text already has inline [Chord] markup, so it shouldn't be converted. */
 export function looksLikeChordPro(text: string): boolean {
   let inline = 0;

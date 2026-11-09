@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { guessKey, parseChordPro, songChords, transposeSong } from "./chordpro";
+import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "./chordpro";
 
 describe("parseChordPro", () => {
   it("reads metadata, sections, lyrics, chord rows and tabs", () => {
@@ -71,5 +71,36 @@ describe("guessKey", () => {
     ["no chords", ""],
   ])("guesses %j as %j", (content, key) => {
     expect(guessKey(parseChordPro(content))).toBe(key);
+  });
+});
+
+describe("lyricsOnly", () => {
+  it("keeps the words and sections, without chords, chord rows or tabs", () => {
+    const song = parseChordPro(
+      [
+        "{c: Intro}",
+        "[G] [D] [Em] [C]",
+        "",
+        "{c: Verse}",
+        "[G]Walking down the [D]road to[Em]night",
+        "",
+        "",
+        "{sot}",
+        "e|---3---|",
+        "{eot}",
+        "Just the [C]words",
+        "",
+      ].join("\n"),
+    );
+    const lines = lyricsOnly(song).lines;
+    expect(lines).toEqual([
+      { type: "section", label: "Intro" },
+      { type: "empty" },
+      { type: "section", label: "Verse" },
+      { type: "lyrics", segments: [{ text: "Walking down the road tonight" }] },
+      { type: "empty" },
+      { type: "lyrics", segments: [{ text: "Just the words" }] },
+    ]);
+    expect(songChords(lyricsOnly(song))).toEqual([]);
   });
 });

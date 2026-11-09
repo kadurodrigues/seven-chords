@@ -6,11 +6,13 @@ import {
   Pause,
   Play,
   Plus,
+  Type,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AudioPlayer } from "@/components/AudioPlayer";
+import { HeaderTitle } from "@/components/AppHeader";
 import { ChordDiagram } from "@/components/ChordDiagram";
 import { IntroBadge } from "@/components/IntroBadge";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
@@ -21,7 +23,7 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { CapoPicker, KeyPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
-import { guessKey, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
+import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
 import { saveSongAudio } from "@/lib/audio";
 import type { SongRow } from "@/lib/database.types";
@@ -38,14 +40,20 @@ interface SongViewProps {
     >;
   /** Saves a new key (transpose) or capo for the song. */
   onPlaySettingsChange: (settings: PlaySettings) => void;
-  /** Shown after the title, e.g. the song's ⋯ menu. */
-  actions?: ReactNode;
+  /** At the right of the key and capo, e.g. the song's ⋯ menu, which can switch lyric mode. */
+  actions?: (lyricMode: LyricMode) => ReactNode;
   /** Shown below the song, e.g. a link to the next song in a setlist. */
   footer?: ReactNode;
   /** In a setlist: a pedal press past the end of the song goes to the next one. */
   onNext?: () => void;
   /** In a setlist: a pedal press back from the top goes to the previous song. */
   onPrevious?: () => void;
+}
+
+/** Lyrics only: no chords, chord diagrams, key or capo. Remembered on the device. */
+export interface LyricMode {
+  on: boolean;
+  toggle: () => void;
 }
 
 /** Twelve semitones up or down is the same key, so wrap rather than grow. */
@@ -71,6 +79,11 @@ export function SongView({
     setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
   const [fontStep, setFontStep] = useStoredState("fontStep", 3);
   const [showChords, setShowChords] = useStoredState("showChords", true);
+  const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
+  const lyricMode: LyricMode = {
+    on: lyricsOnlyOn,
+    toggle: () => setLyricsOnly((on) => !on),
+  };
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
   const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
@@ -89,7 +102,7 @@ export function SongView({
   useAutoScroll(
     playing,
     speed,
-    useCallback(() => setPlaying(false), []),
+    useCallback(() => setPlaying(false), [setPlaying]),
   );
   usePedalKeys(() => setPlaying((p) => !p), onNext, onPrevious);
 
@@ -100,7 +113,8 @@ export function SongView({
     () => transposeSong(written, transpose + chartCapo - capo),
     [written, transpose, chartCapo, capo],
   );
-  const chords = useMemo(() => songChords(parsed), [parsed]);
+  const shown = useMemo(() => (lyricsOnlyOn ? lyricsOnly(parsed) : parsed), [lyricsOnlyOn, parsed]);
+  const chords = useMemo(() => songChords(shown), [shown]);
   const shapesKey = guessKey(written);
   const originalKey = song.key || (shapesKey && transposeChord(shapesKey, chartCapo));
   // The key the song sounds in, whatever the capo.
@@ -108,39 +122,90 @@ export function SongView({
 
   return (
     <div className="pb-28">
-      <header className="mx-auto flex max-w-4xl items-start gap-2 px-5 pt-4 pb-6">
-        <div className="min-w-0 flex-1 pt-1">
-          <h1 className="text-3xl leading-tight font-bold">{song.title}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-500 dark:text-stone-400">
-            {song.artist}
+      <HeaderTitle title={song.title} subtitle={song.artist} />
+      {/* Where the title used to be: how the song is played, then the ⋯ menu. */}
+      <div className="mx-auto flex max-w-4xl items-center gap-2 px-5 pt-3 pb-5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {lyricsOnlyOn ? (
             <button
               type="button"
-              onClick={(e) => openPicker("capo", e.currentTarget)}
-              aria-expanded={picker?.kind === "capo"}
-              className={`rounded-full px-2.5 py-0.5 text-sm font-semibold transition-colors ${
-                capo > 0
-                  ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
-                  : "border border-dashed border-stone-300 text-stone-500 hover:border-amber-500 hover:text-amber-700 dark:border-stone-600 dark:text-stone-400 dark:hover:text-amber-300"
-              }`}
+              onClick={lyricMode.toggle}
+              className="flex h-10 items-center gap-2 rounded-full bg-stone-100 px-4 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
+              title="Show the chords again"
             >
-              {capo > 0 ? `Capo ${capo}` : "Add capo"}
+              <Type className="size-4 text-stone-500" aria-hidden />
+              Lyric mode
+              <span className="text-amber-700 dark:text-amber-400">Show chords</span>
             </button>
-            <IntroBadge intro={song.intro} />
-          </p>
+          ) : (
+            <>
+              <Pill label="Transpose">
+                <IconButton
+                  icon={Minus}
+                  label="Transpose down"
+                  onClick={() => setTranspose(transpose - 1)}
+                />
+                {/* Shows the key being played; tapping it opens the key picker. */}
+                <button
+                  type="button"
+                  onClick={(e) => openPicker("key", e.currentTarget)}
+                  aria-expanded={picker?.kind === "key"}
+                  aria-label={key ? `Key ${key}, change key` : "Change key"}
+                  className={`flex h-10 min-w-24 items-baseline justify-center gap-1.5 rounded-full px-2 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
+                    picker?.kind === "key"
+                      ? "bg-stone-200 dark:bg-stone-800"
+                      : "hover:bg-stone-200 dark:hover:bg-stone-800"
+                  }`}
+                >
+                  {key ? (
+                    <>
+                      <span className="text-sm font-normal text-stone-500">Key</span>
+                      <span className="text-chord">{key}</span>
+                    </>
+                  ) : (
+                    <span className="text-sm font-normal text-stone-500">Transpose</span>
+                  )}
+                  {transpose !== 0 && (
+                    <span className="text-xs text-stone-500 tabular-nums">
+                      {transpose > 0 ? `+${transpose}` : transpose}
+                    </span>
+                  )}
+                </button>
+                <IconButton
+                  icon={Plus}
+                  label="Transpose up"
+                  onClick={() => setTranspose(transpose + 1)}
+                />
+              </Pill>
+              <button
+                type="button"
+                onClick={(e) => openPicker("capo", e.currentTarget)}
+                aria-expanded={picker?.kind === "capo"}
+                className={`flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
+                  capo > 0
+                    ? "bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+                    : "border border-dashed border-stone-300 text-stone-500 hover:border-amber-500 hover:text-amber-700 dark:border-stone-600 dark:text-stone-400 dark:hover:text-amber-300"
+                }`}
+              >
+                {capo > 0 ? `Capo ${capo}` : "Add capo"}
+              </button>
+            </>
+          )}
+          <IntroBadge intro={song.intro} />
         </div>
-        {actions}
-      </header>
+        {actions?.(lyricMode)}
+      </div>
 
       <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">
         <main
           className="min-w-0 flex-1 pl-5"
           style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
         >
-          <SongSheet song={parsed} />
+          <SongSheet song={shown} />
           {footer}
         </main>
 
-        {showChords && chords.length > 0 && (
+        {showChords && !lyricsOnlyOn && chords.length > 0 && (
           <aside
             aria-label="Chords in this song"
             className="sticky top-[calc(var(--header-offset,0px)+0.75rem)] grid max-h-[calc(100dvh-var(--header-offset,0px)-7.5rem)] transition-[top,max-height] duration-200 w-24 shrink-0 gap-4 overflow-y-auto rounded-2xl bg-stone-50 px-2 pt-3 pb-12 sm:w-28 dark:bg-stone-900/70"
@@ -158,45 +223,6 @@ export function SongView({
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-          <Pill label="Transpose">
-            <IconButton
-              icon={Minus}
-              label="Transpose down"
-              onClick={() => setTranspose(transpose - 1)}
-            />
-            {/* Shows the key being played; tapping it opens the key picker. */}
-            <button
-              type="button"
-              onClick={(e) => openPicker("key", e.currentTarget)}
-              aria-expanded={picker?.kind === "key"}
-              aria-label={key ? `Key ${key}, change key` : "Change key"}
-              className={`flex h-10 min-w-24 items-baseline justify-center gap-1.5 rounded-full px-2 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
-                picker?.kind === "key"
-                  ? "bg-stone-200 dark:bg-stone-800"
-                  : "hover:bg-stone-200 dark:hover:bg-stone-800"
-              }`}
-            >
-              {key ? (
-                <>
-                  <span className="text-sm font-normal text-stone-500">Key</span>
-                  <span className="text-chord">{key}</span>
-                </>
-              ) : (
-                <span className="text-sm font-normal text-stone-500">Transpose</span>
-              )}
-              {transpose !== 0 && (
-                <span className="text-xs text-stone-500 tabular-nums">
-                  {transpose > 0 ? `+${transpose}` : transpose}
-                </span>
-              )}
-            </button>
-            <IconButton
-              icon={Plus}
-              label="Transpose up"
-              onClick={() => setTranspose(transpose + 1)}
-            />
-          </Pill>
-
           <Pill label="Text size">
             <TextButton
               label="Smaller text"
@@ -259,14 +285,16 @@ export function SongView({
             </Pill>
           )}
 
-          <Pill label="View">
-            <IconButton
-              icon={Grid2x2}
-              label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
-              onClick={() => setShowChords((s) => !s)}
-              active={showChords}
-            />
-          </Pill>
+          {!lyricsOnlyOn && (
+            <Pill label="View">
+              <IconButton
+                icon={Grid2x2}
+                label={showChords ? "Hide chord diagrams" : "Show chord diagrams"}
+                onClick={() => setShowChords((s) => !s)}
+                active={showChords}
+              />
+            </Pill>
+          )}
         </div>
       </nav>
 
@@ -286,7 +314,7 @@ export function SongView({
       )}
 
       {picker?.kind === "key" && (
-        <Popover anchor={picker.anchor} placement="above" label="Change key" onClose={closePicker}>
+        <Popover anchor={picker.anchor} placement="below" label="Change key" onClose={closePicker}>
           <KeyPicker
             originalKey={originalKey}
             transpose={transpose}

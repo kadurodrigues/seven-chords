@@ -9,9 +9,14 @@ import { SharedNotice } from "./SharedNotice";
 /** Height of the header, also read by the song screen's sticky chord panel. */
 export const HEADER_HEIGHT = "4.2rem";
 
-/** Where pages put their own controls in the header: a way back, and actions. */
-const Slots = createContext<{ back: HTMLElement | null; actions: HTMLElement | null }>({
+/** Where pages put their own things in the header: a way back, a title, and actions. */
+const Slots = createContext<{
+  back: HTMLElement | null;
+  title: HTMLElement | null;
+  actions: HTMLElement | null;
+}>({
   back: null,
+  title: null,
   actions: null,
 });
 
@@ -26,8 +31,9 @@ export function AppLayout() {
   const reading = Boolean(onSong || onPlay);
   const hidden = useHiddenOnScroll(reading);
   const [back, setBack] = useState<HTMLElement | null>(null);
+  const [title, setTitle] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  const slots = useMemo(() => ({ back, actions }), [back, actions]);
+  const slots = useMemo(() => ({ back, title, actions }), [back, title, actions]);
 
   // Lets sticky elements below sit under the header only while it is showing.
   useEffect(() => {
@@ -36,7 +42,13 @@ export function AppLayout() {
 
   return (
     <Slots.Provider value={slots}>
-      <AppHeader hidden={hidden} wide={reading} backRef={setBack} actionsRef={setActions} />
+      <AppHeader
+        hidden={hidden}
+        wide={reading}
+        backRef={setBack}
+        titleRef={setTitle}
+        actionsRef={setActions}
+      />
       <Outlet />
       <SharedNotice />
     </Slots.Provider>
@@ -83,6 +95,25 @@ export function HeaderBack({
   );
 }
 
+/** What's open, in the middle of the header: a song's title, with its artist below. */
+export function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  const slot = useContext(Slots).title;
+  return (
+    slot &&
+    createPortal(
+      <>
+        <h1 className="truncate text-lg leading-tight font-bold">{title}</h1>
+        {subtitle && (
+          <p className="truncate text-sm leading-tight text-stone-500 dark:text-stone-400">
+            {subtitle}
+          </p>
+        )}
+      </>,
+      slot,
+    )
+  );
+}
+
 /** A page's own controls, at the right of the header next to the account menu. */
 export function HeaderActions({ children }: { children: ReactNode }) {
   const { actions } = useContext(Slots);
@@ -93,12 +124,14 @@ function AppHeader({
   hidden,
   wide,
   backRef,
+  titleRef,
   actionsRef,
 }: {
   hidden: boolean;
   /** Lines up with the song screen, which is wider for the chord diagrams. */
   wide: boolean;
   backRef: (element: HTMLElement | null) => void;
+  titleRef: (element: HTMLElement | null) => void;
   actionsRef: (element: HTMLElement | null) => void;
 }) {
   const home = useMatch("/");
@@ -111,7 +144,8 @@ function AppHeader({
       <div
         className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 ${wide ? "max-w-4xl" : "max-w-3xl"}`}
       >
-        <div ref={backRef} className="flex min-w-0 flex-1 items-center">
+        {/* Back and the actions take equal room on each side, keeping the title centred. */}
+        <div ref={backRef} className="flex min-w-0 flex-1 basis-0 items-center">
           {home && (
             <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">
               <img src="/favicon.svg" alt="" className="size-8" />
@@ -119,8 +153,11 @@ function AppHeader({
             </Link>
           )}
         </div>
-        <div ref={actionsRef} className="flex shrink-0 items-center gap-1" />
-        <AccountMenu />
+        <div ref={titleRef} className="max-w-[50%] min-w-0 text-center empty:hidden" />
+        <div className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-1">
+          <div ref={actionsRef} className="flex shrink-0 items-center gap-1" />
+          <AccountMenu />
+        </div>
       </div>
     </header>
   );
