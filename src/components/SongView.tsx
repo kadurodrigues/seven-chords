@@ -137,7 +137,11 @@ export function SongView({
 
   return (
     <div className="pb-28">
-      <HeaderTitle title={song.title} subtitle={song.artist} />
+      <HeaderTitle
+        title={song.title}
+        subtitle={song.artist}
+        extra={<SingerBadge singer={song.singer} short />}
+      />
       {/* Where the title used to be: reminders about the song, when there are any. */}
       <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-2 px-5 pt-4 pb-5 empty:pb-0">
         {lyricsOnlyOn && (
@@ -153,7 +157,6 @@ export function SongView({
           </button>
         )}
         <IntroBadge intro={song.intro} />
-        <SingerBadge singer={song.singer} />
       </div>
 
       <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">

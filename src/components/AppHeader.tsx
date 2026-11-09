@@ -95,18 +95,34 @@ export function HeaderBack({
   );
 }
 
-/** What's open, in the middle of the header: a song's title, with its artist below. */
-export function HeaderTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+/**
+ * What's open, in the middle of the header: a song's title, with its artist below
+ * and anything that goes with it (`extra`, e.g. the singer).
+ */
+export function HeaderTitle({
+  title,
+  subtitle,
+  extra,
+}: {
+  title: string;
+  subtitle?: string;
+  extra?: ReactNode;
+}) {
   const slot = useContext(Slots).title;
   return (
     slot &&
     createPortal(
       <>
         <h1 className="truncate text-lg leading-tight font-bold">{title}</h1>
-        {subtitle && (
-          <p className="truncate text-sm leading-tight text-stone-500 dark:text-stone-400">
-            {subtitle}
-          </p>
+        {(subtitle || extra) && (
+          <div className="mt-0.5 flex min-w-0 items-center justify-center gap-2">
+            {subtitle && (
+              <p className="truncate text-sm leading-tight text-stone-500 dark:text-stone-400">
+                {subtitle}
+              </p>
+            )}
+            {extra}
+          </div>
         )}
       </>,
       slot,
