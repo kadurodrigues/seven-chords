@@ -1,4 +1,4 @@
-import { ChevronUp, Pause, Play, Type, type LucideIcon } from "lucide-react";
+import { Pause, Play, Type, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { AudioPlayer } from "@/components/AudioPlayer";
@@ -185,7 +185,7 @@ export function SongView({
                   {key ? (
                     <>
                       <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
-                        Key
+                        Key:
                       </span>
                       <span className="text-chord">{key}</span>
                     </>
@@ -212,7 +212,7 @@ export function SongView({
                   {capo > 0 ? (
                     <>
                       <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
-                        Capo
+                        Capo:
                       </span>
                       <span className="text-amber-700 dark:text-amber-400">
                         {ordinalFret(capo)} fret
@@ -255,7 +255,7 @@ export function SongView({
               onClick={(e) => openPicker("speed", e.currentTarget)}
               label={`Scroll speed ${speed}, change speed`}
             >
-              <span className="text-sm font-normal text-stone-600 dark:text-stone-300">Speed</span>
+              <span className="text-sm font-normal text-stone-600 dark:text-stone-300">Speed:</span>
               <span className="tabular-nums">{speed}</span>
             </PickerButton>
           </Pill>
@@ -415,8 +415,6 @@ function PickerButton({
       }`}
     >
       {children}
-      {/* Marks it as opening a picker, which opens upwards from the toolbar. */}
-      <ChevronUp className="size-3.5 self-center text-stone-500 dark:text-stone-400" aria-hidden />
     </button>
   );
 }
