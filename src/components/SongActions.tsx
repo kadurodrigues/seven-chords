@@ -23,11 +23,10 @@ import { useDeleteSong, type Song } from "@/lib/songs";
 import { useConfirm } from "./ConfirmDialog";
 import type { SongViewControls, Toggle } from "./SongView";
 import { Popover } from "./Popover";
-import { iconButton } from "./ui";
 
 /**
  * The ⋯ button for one song. In a list it's about where the song is used: add it
- * to a setlist (inside a setlist, also take it out of that one), or delete it. On a
+ * to a setlist (inside a setlist, also take it out of that one). On a
  * song's own screen it's about the song itself: how it's shown (lyric mode, chord
  * diagrams), its audio and YouTube video, and for your own songs edit or delete.
  */
@@ -91,10 +90,11 @@ export function SongActions({
           place === "song"
             ? // In the song toolbar, sized and shaded like the buttons beside it.
               "flex size-10 shrink-0 items-center justify-center rounded-full text-stone-700 hover:bg-stone-200 active:bg-stone-300 aria-expanded:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800 dark:aria-expanded:bg-stone-800"
-            : `${iconButton} shrink-0 aria-expanded:bg-stone-100 dark:aria-expanded:bg-stone-800`
+            : // In a list, a bigger target than the row's other buttons, for fingers on a tablet.
+              "flex size-12 shrink-0 items-center justify-center rounded-full text-stone-700 hover:bg-stone-100 active:bg-stone-200 aria-expanded:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700 dark:aria-expanded:bg-stone-800"
         }
       >
-        <MoreHorizontal className="size-5" aria-hidden />
+        <MoreHorizontal className={place === "song" ? "size-5" : "size-6"} aria-hidden />
       </button>
 
       {anchor && (
@@ -161,7 +161,9 @@ export function SongActions({
                   Remove from setlist
                 </Item>
               )}
-              {canEdit && (
+              {/* Deleting lives on the song's own screen, away from the list's quick
+                  setlist actions, so it can't be picked by mistake while adding. */}
+              {canEdit && place === "song" && (
                 <>
                   <Divider />
                   <Item icon={Trash2} onClick={destroy} danger>
