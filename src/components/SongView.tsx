@@ -1,9 +1,9 @@
-import { Pause, Play, Type, type LucideIcon } from "lucide-react";
+import { ChevronUp, Pause, Play, Type, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { HeaderTitle } from "@/components/AppHeader";
-import { ChordDiagram } from "@/components/ChordDiagram";
+import { ChordRail } from "@/components/ChordRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { SongSheet } from "@/components/SongSheet";
@@ -80,7 +80,7 @@ export function SongView({
   const closePicker = useCallback(() => setPicker(null), []);
   const openPicker = (kind: "key" | "capo" | "speed", anchor: HTMLElement) =>
     setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
-  const [fontStep, setFontStep] = useStoredState("fontStep", 3);
+  const [fontStep, setFontStep] = useStoredState("fontStep", 4);
   const [showChords, setShowChords] = useStoredState("showChords", true);
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
@@ -143,7 +143,7 @@ export function SongView({
         extra={<SingerBadge singer={song.singer} short />}
       />
       {/* Where the title used to be: reminders about the song, when there are any. */}
-      <div className="mx-auto flex max-w-4xl flex-wrap items-center gap-2 px-5 pt-4 pb-5 empty:pb-0">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-5 pt-4 pb-5 empty:pb-0">
         {lyricsOnlyOn && (
           <button
             type="button"
@@ -159,29 +159,16 @@ export function SongView({
         <IntroBadge intro={song.intro} />
       </div>
 
-      <div className="mx-auto flex max-w-4xl items-start gap-3 pr-3">
+      <div className="mx-auto flex max-w-6xl items-start gap-3 pr-3">
         <main
           className="min-w-0 flex-1 pl-5"
-          style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[3] }}
+          style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[4] }}
         >
           <SongSheet song={shown} />
           {footer}
         </main>
 
-        {showChords && !lyricsOnlyOn && chords.length > 0 && (
-          <aside
-            aria-label="Chords in this song"
-            className="sticky top-[calc(var(--header-offset,0px)+0.75rem)] grid max-h-[calc(100dvh-var(--header-offset,0px)-7.5rem)] transition-[top,max-height] duration-200 w-24 shrink-0 gap-4 overflow-y-auto rounded-2xl bg-stone-50 px-2 pt-3 pb-12 sm:w-28 dark:bg-stone-900/70"
-            // Fades the last diagrams out above the toolbar instead of cutting them off.
-            style={{
-              maskImage: "linear-gradient(to bottom, black calc(100% - 3rem), transparent)",
-            }}
-          >
-            {chords.map((chord) => (
-              <ChordDiagram key={chord} chord={chord} />
-            ))}
-          </aside>
-        )}
+        {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordRail chords={chords} />}
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
@@ -197,14 +184,18 @@ export function SongView({
                 >
                   {key ? (
                     <>
-                      <span className="text-sm font-normal text-stone-500">Key</span>
+                      <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                        Key
+                      </span>
                       <span className="text-chord">{key}</span>
                     </>
                   ) : (
-                    <span className="text-sm font-normal text-stone-500">Transpose</span>
+                    <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                      Transpose
+                    </span>
                   )}
                   {transpose !== 0 && (
-                    <span className="text-xs text-stone-500 tabular-nums">
+                    <span className="text-xs text-stone-600 tabular-nums dark:text-stone-300">
                       {transpose > 0 ? `+${transpose}` : transpose}
                     </span>
                   )}
@@ -220,13 +211,17 @@ export function SongView({
                 >
                   {capo > 0 ? (
                     <>
-                      <span className="text-sm font-normal text-stone-500">Capo</span>
+                      <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                        Capo
+                      </span>
                       <span className="text-amber-700 dark:text-amber-400">
                         {ordinalFret(capo)} fret
                       </span>
                     </>
                   ) : (
-                    <span className="text-sm font-normal text-stone-500">No capo</span>
+                    <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                      No capo
+                    </span>
                   )}
                 </PickerButton>
               </Pill>
@@ -260,7 +255,7 @@ export function SongView({
               onClick={(e) => openPicker("speed", e.currentTarget)}
               label={`Scroll speed ${speed}, change speed`}
             >
-              <span className="text-sm font-normal text-stone-500">Speed</span>
+              <span className="text-sm font-normal text-stone-600 dark:text-stone-300">Speed</span>
               <span className="tabular-nums">{speed}</span>
             </PickerButton>
           </Pill>
@@ -390,7 +385,7 @@ function IconButton({
           : "text-stone-700 hover:bg-stone-200 active:bg-stone-300 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700"
       }`}
     >
-      <Icon className="size-5" aria-hidden />
+      <Icon className="size-6" aria-hidden />
     </button>
   );
 }
@@ -420,6 +415,8 @@ function PickerButton({
       }`}
     >
       {children}
+      {/* Marks it as opening a picker, which opens upwards from the toolbar. */}
+      <ChevronUp className="size-3.5 self-center text-stone-500 dark:text-stone-400" aria-hidden />
     </button>
   );
 }

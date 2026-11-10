@@ -158,7 +158,7 @@ function AppHeader({
       }`}
     >
       <div
-        className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 ${wide ? "max-w-4xl" : "max-w-3xl"}`}
+        className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 ${wide ? "max-w-6xl" : "max-w-3xl"}`}
       >
         {/* Back and the actions take equal room on each side, keeping the title centred. */}
         <div ref={backRef} className="flex min-w-0 flex-1 basis-0 items-center">
