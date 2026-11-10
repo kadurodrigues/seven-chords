@@ -254,6 +254,8 @@ export function SongView({
               open={picker?.kind === "speed"}
               onClick={(e) => openPicker("speed", e.currentTarget)}
               label={`Scroll speed ${speed}, change speed`}
+              // The play button's own padding already spaces it from the text.
+              className="pr-3.5 pl-1.5"
             >
               <span className="text-sm font-normal text-stone-600 dark:text-stone-300">Speed:</span>
               <span className="tabular-nums">{speed}</span>
@@ -395,11 +397,14 @@ function PickerButton({
   open,
   onClick,
   label,
+  className = "px-3",
   children,
 }: {
   open: boolean;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   label: string;
+  /** Horizontal padding, e.g. less on the side next to another button. */
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -410,11 +415,12 @@ function PickerButton({
       aria-haspopup="dialog"
       aria-label={label}
       title={label}
-      className={`flex h-10 items-baseline justify-center gap-1.5 rounded-full px-3 pt-2.5 font-semibold whitespace-nowrap transition-colors ${
+      className={`flex h-10 items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors ${className} ${
         open ? "bg-stone-200 dark:bg-stone-800" : "hover:bg-stone-200 dark:hover:bg-stone-800"
       }`}
     >
-      {children}
+      {/* Centred in the button like the icons beside it; label and value share a baseline. */}
+      <span className="flex items-baseline gap-1.5">{children}</span>
     </button>
   );
 }
