@@ -7,7 +7,9 @@ import { isChord } from "./chords";
 import { looksLikeChordPro } from "./chordpro";
 
 // Bar lines, repeat marks and the like that can share a line with chords.
-const CHORD_LINE_NOISE = /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\.?\)|\.+|\(|\))$/i;
+// Also a one-word note in brackets, like "(PAUSA)" or "(break)", shown above the lyric.
+const CHORD_LINE_NOISE =
+  /^(\|+|-+|\/+|%|x\d+|\d+x|\(x?\d+x?\)|n\.?c\.?|\(n\.?c\.?\)|\.+|\(|\)|\(\p{L}{2,20}\))$/iu;
 // "e|---3---|", but not a bar-line chord row like "G | D | Em |".
 const TAB_LINE = /^\s*[a-gA-G][#b]?\s*\|(?=.*--)[-|\d\s\w/\\~()^.*]*$/;
 const SECTION_LABEL = /^\s*\[([^\]]+)\]\s*(.*)$/;
@@ -135,9 +137,17 @@ export function undotPlanningCenter(text: string): string {
   return isDotSpaced(text) ? text.split("\n").map(undot).join("\n") : text;
 }
 
-/** Any period with something after it was a space; one ending the line stays. */
+/**
+ * Any period with something after it was a space. One ending the line stays, as a
+ * lyric's full stop, unless it was a space too: after a space ("G ."), or on a line
+ * of chords ("Am."), where the padding after the last chord ends in a period.
+ */
 function undot(line: string): string {
-  return DIRECTIVE.test(line) ? line : line.replace(/\.(?=.)/g, " ");
+  if (DIRECTIVE.test(line)) return line;
+  const spaced = line.replace(/\.(?=.)/g, " ");
+  if (!spaced.endsWith(".")) return spaced;
+  const trimmed = spaced.slice(0, -1).trimEnd();
+  return /\s\.$/.test(spaced) || chordLineTokens(trimmed) ? trimmed : spaced;
 }
 
 function hasInlineChords(line: string): boolean {

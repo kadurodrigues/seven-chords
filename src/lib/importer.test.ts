@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { parseChordPro } from "./chordpro";
-import { convertToChordPro } from "./importer";
+import { convertToChordPro, undotPlanningCenter } from "./importer";
 
 describe("convertToChordPro", () => {
   it("merges a chord line into the lyric line below it by column", () => {
@@ -203,6 +203,35 @@ Oh, oh, here we go again`);
       "Verse.1\n[D]Walking.down.the.road\n[Bm]Every.light.is.shining\n[A]Under.skies.of.blue";
     expect(convertToChordPro(saved, { force: true })).toBe(
       "{comment: Verse 1}\n[D]Walking down the road\n[Bm]Every light is shining\n[A]Under skies of blue",
+    );
+  });
+
+  it("drops the period that pads the end of a chord line in a PDF", () => {
+    // As the PDF import rebuilds it: chords in place, each space a period.
+    const chart = [
+      "...G",
+      "Na.santa.expectativa",
+      "....Am.",
+      "De.uma.visitação",
+      "..Am.................",
+      "A.fome.que.humilha",
+      "INTRO.:..Dm...Am...G4..G..",
+      "Ou.será.amanhã.",
+    ].join("\n");
+    expect(convertToChordPro(undotPlanningCenter(chart))).toBe(
+      [
+        "Na [G]santa expectativa",
+        "De u[Am]ma visitação",
+        "A [Am]fome que humilha",
+        "INTRO :  Dm   Am   G4  G",
+        "Ou será amanhã.",
+      ].join("\n"),
+    );
+  });
+
+  it("keeps a one-word note in brackets with the chords above a lyric", () => {
+    expect(convertToChordPro("   B (PAUSA)\nNa santa expectativa")).toBe(
+      "Na [B]sa[*(PAUSA)]nta expectativa",
     );
   });
 
