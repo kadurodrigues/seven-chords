@@ -7,8 +7,9 @@
 }
 
 :root {
-  /* Amber-600: the buttons' orange, one shade deeper so bold chords stay legible on white. */
-  --chord: #d97706;
+  /* A deep orange, darker than the buttons' amber so chords read from a music stand
+     (about 4.8:1 on white), without turning brown like amber-700. */
+  --chord: #c05000;
   color-scheme: light;
 }
 

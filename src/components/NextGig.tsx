@@ -25,11 +25,11 @@ export function NextGig() {
       className="mb-6 flex items-center gap-4 rounded-2xl bg-amber-100 p-5 text-amber-950 dark:bg-amber-500/15 dark:text-amber-50"
     >
       <Link to={`/setlists/${next.id}`} className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-amber-800 dark:text-amber-300">
+        <span className="block text-sm font-semibold text-amber-900 dark:text-amber-300">
           Next gig, {gigWhen(next.gig_date).toLowerCase()}
         </span>
         <span className="mt-0.5 block truncate text-2xl font-bold">{next.name}</span>
-        <span className="mt-1 block text-amber-900/70 dark:text-amber-100/70">
+        <span className="mt-1 block text-amber-900/85 dark:text-amber-100/80">
           {date}, {count === 1 ? "1 song" : `${count} songs`}
         </span>
       </Link>

@@ -88,7 +88,7 @@ export function SetlistPage() {
         ) : (
           <>
             <p className="mb-4">This setlist doesn't exist, or it was deleted.</p>
-            <Link to="/" className="font-semibold text-amber-600 underline">
+            <Link to="/" className="font-semibold text-amber-700 underline dark:text-amber-400">
               Back to setlists
             </Link>
           </>
@@ -176,7 +176,7 @@ export function SetlistPage() {
             className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${
               when === "Played"
                 ? "bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400"
-                : "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                : "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
             }`}
           >
             {when}

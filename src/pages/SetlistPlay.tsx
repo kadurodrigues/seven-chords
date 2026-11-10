@@ -118,7 +118,10 @@ export function SetlistPlay() {
             ) : (
               <p className="text-center text-stone-500">
                 End of {setlist.name}.{" "}
-                <Link to={base} className="font-semibold text-amber-600 underline">
+                <Link
+                  to={base}
+                  className="font-semibold text-amber-700 underline dark:text-amber-400"
+                >
                   Back to the setlist
                 </Link>
               </p>

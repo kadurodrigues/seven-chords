@@ -45,7 +45,10 @@ function NotFound({ loading }: { loading: boolean }) {
       ) : (
         <>
           <p className="mb-4">This song doesn't exist, or it was deleted.</p>
-          <Link to="/?tab=songs" className="font-semibold text-amber-600 underline">
+          <Link
+            to="/?tab=songs"
+            className="font-semibold text-amber-700 underline dark:text-amber-400"
+          >
             Back to songs
           </Link>
         </>

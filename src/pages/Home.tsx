@@ -83,7 +83,9 @@ function TabButton({
 
 function Count({ value }: { value: number | undefined }) {
   if (!value) return null;
-  return <span className="font-normal text-stone-400 tabular-nums">{value}</span>;
+  return (
+    <span className="font-normal text-stone-500 tabular-nums dark:text-stone-400">{value}</span>
+  );
 }
 
 /** Libraries this big get letter headings, so a long list stays easy to scan. */
@@ -156,7 +158,7 @@ function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
       {[...groups].map(([letter, group]) => (
         <section key={letter} aria-label={letter || undefined}>
           {letter && (
-            <h2 className="sticky top-0 z-10 bg-white/95 pt-4 pb-1 text-sm font-bold text-stone-400 backdrop-blur dark:bg-stone-950/95">
+            <h2 className="sticky top-0 z-10 bg-white/95 pt-4 pb-1 text-sm font-bold text-stone-500 backdrop-blur dark:bg-stone-950/95">
               {letter}
             </h2>
           )}
