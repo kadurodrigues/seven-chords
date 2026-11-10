@@ -163,9 +163,12 @@ function AppHeader({
         {/* Back and the actions take equal room on each side, keeping the title centred. */}
         <div ref={backRef} className="flex min-w-0 flex-1 basis-0 items-center">
           {home && (
-            <Link to="/" className="-ml-1 flex items-center gap-2.5 rounded-lg py-1 pr-2 pl-1">
+            <Link
+              to="/"
+              className="-ml-1 flex shrink-0 items-center gap-2.5 rounded-lg py-1 pr-2 pl-1"
+            >
               <img src="/favicon.svg" alt="" className="size-8" />
-              <span className="text-lg font-bold">Seven Chords</span>
+              <span className="text-lg font-bold whitespace-nowrap">Seven Chords</span>
             </Link>
           )}
         </div>

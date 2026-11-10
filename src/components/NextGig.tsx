@@ -22,21 +22,25 @@ export function NextGig() {
   return (
     <section
       aria-label="Next gig"
-      className="mb-6 flex items-center gap-4 rounded-2xl bg-amber-100 p-5 text-amber-950 dark:bg-amber-500/15 dark:text-amber-50"
+      // Tighter on phones, so the setlists below still show on the first screen.
+      className="mb-6 flex items-center gap-3 rounded-2xl bg-amber-100 px-4 py-3 text-amber-950 sm:gap-4 sm:p-5 dark:bg-amber-500/15 dark:text-amber-50"
     >
       <Link to={`/setlists/${next.id}`} className="min-w-0 flex-1">
         <span className="block text-sm font-semibold text-amber-900 dark:text-amber-300">
           Next gig, {gigWhen(next.gig_date).toLowerCase()}
         </span>
-        <span className="mt-0.5 block truncate text-2xl font-bold">{next.name}</span>
-        <span className="mt-1 block text-amber-900/85 dark:text-amber-100/80">
+        {/* Wraps to a second line rather than cutting off the venue at the end. */}
+        <span className="mt-0.5 line-clamp-2 text-xl leading-tight font-bold sm:text-2xl">
+          {next.name}
+        </span>
+        <span className="mt-1 block text-sm text-amber-900/85 sm:text-base dark:text-amber-100/80">
           {date}, {count === 1 ? "1 song" : `${count} songs`}
         </span>
       </Link>
       {count > 0 && (
         <Link
           to={`/setlists/${next.id}/play/1`}
-          className="flex size-14 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 shadow-md shadow-amber-900/20 transition-transform hover:scale-105 active:scale-95"
+          className="flex size-12 shrink-0 items-center sm:size-14 justify-center rounded-full bg-amber-500 text-stone-950 shadow-md shadow-amber-900/20 transition-transform hover:scale-105 active:scale-95"
           aria-label={`Play ${next.name}`}
           title={`Play ${next.name}`}
         >

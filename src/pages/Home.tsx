@@ -113,7 +113,9 @@ function SongList() {
             onChange={(e) => setSearch(e.target.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder="Search title or artist"
+            // Short enough to show whole on a phone; it still matches artists too.
+            placeholder="Search songs"
+            aria-label="Search by title or artist"
             className="w-full bg-transparent py-2.5 outline-none"
           />
         </label>
