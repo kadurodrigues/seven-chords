@@ -104,3 +104,43 @@ describe("lyricsOnly", () => {
     expect(songChords(lyricsOnly(song))).toEqual([]);
   });
 });
+
+describe("a section name with its chords on the same line", () => {
+  it("reads the name as a section and the rest as a row of chords", () => {
+    expect(parseChordPro("INTRO :  Dm   Am   G4  G").lines).toEqual([
+      { type: "section", label: "INTRO" },
+      {
+        type: "chords",
+        segments: [
+          { chord: "Dm", text: " " },
+          { chord: "Am", text: " " },
+          { chord: "G4", text: " " },
+          { chord: "G", text: " " },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps notes like 3X with the chords, and transposes the chords", () => {
+    const song = transposeSong(parseChordPro("Inter: Am G4 F Dm 3X"), 2);
+    expect(song.lines[1]).toEqual({
+      type: "chords",
+      segments: [
+        { chord: "Bm", text: " " },
+        { chord: "A4", text: " " },
+        { chord: "G", text: " " },
+        { chord: "Em", text: " " },
+        { annotation: "3X", text: " " },
+      ],
+    });
+  });
+
+  it("ignores a stray dot left by an older PDF import", () => {
+    expect(parseChordPro("ENDING :  Dm   Am   G4  G .").lines[1].type).toBe("chords");
+  });
+
+  it("leaves lyrics alone", () => {
+    for (const lyric of ["Love A lot", "I am A friend", "INTRO", "Intro to the song"])
+      expect(parseChordPro(lyric).lines[0].type).not.toBe("chords");
+  });
+});

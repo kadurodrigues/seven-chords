@@ -77,6 +77,12 @@ export function parseChordPro(source: string): ParsedSong {
       continue;
     }
 
+    const labelled = labelledChordRow(line);
+    if (labelled) {
+      lines.push(...labelled);
+      continue;
+    }
+
     const segments = parseSegments(line);
     const hasLyrics = segments.some((s) => s.text.trim() !== "");
     const hasChords = segments.some((s) => s.chord || s.annotation);
@@ -86,6 +92,40 @@ export function parseChordPro(source: string): ParsedSong {
   if (tab) lines.push({ type: "tab", lines: tab });
   while (lines.length > 0 && lines[lines.length - 1].type === "empty") lines.pop();
   return { meta, lines };
+}
+
+// Section names a row of chords may follow on the same line, in English and Portuguese.
+const SECTION_WORD =
+  /^(intro(?:dução)?|inter|interlude|interl[uú]dio|instrumental|solo|outro|ending|final|tag|vamp|turnaround|riff|break)$/i;
+// Not chords, but at home in a row of them: "3X", "x2", "(2x)", bar lines, "(PAUSA)".
+const ROW_NOTE = /^(\d+x|x\d+|\(x?\d+x?\)|\|+|-+|%|\/+|\(\p{L}{2,20}\))$/iu;
+
+/**
+ * "INTRO : Dm Am G4 G" or "Ending Dm Am 3X", as charts write an instrumental part:
+ * a section name, then chords on the same line. Read as the section and a row of
+ * chords, so the chords show (and transpose) as chords. The name is a section word
+ * or a word in capitals; null for any other line, and for lines with inline chords.
+ */
+function labelledChordRow(line: string): SongLine[] | null {
+  if (line.includes("[")) return null;
+  const match = /^\s*(\p{L}{2,15})(\s+\d+)?\s*:?\s+(.+)$/u.exec(line);
+  if (!match) return null;
+  const [, word, number = "", rest] = match;
+  if (!SECTION_WORD.test(word) && word !== word.toUpperCase()) return null;
+  const tokens = rest
+    .split(/\s+/) // Lone dots too: spacing left by songs imported from a PDF before it was undone.
+    .filter((t) => t && t !== ":" && !/^\.+$/.test(t));
+  if (!tokens.some((t) => isChord(t)) || !tokens.every((t) => isChord(t) || ROW_NOTE.test(t)))
+    return null;
+  return [
+    { type: "section", label: word + number },
+    {
+      type: "chords",
+      segments: tokens.map((t) =>
+        isChord(t) ? { chord: t, text: " " } : { annotation: t, text: " " },
+      ),
+    },
+  ];
 }
 
 function parseSegments(line: string): Segment[] {
