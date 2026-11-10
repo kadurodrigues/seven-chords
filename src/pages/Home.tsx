@@ -26,7 +26,7 @@ export function Home() {
   const newShare = useShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pt-6 pb-10">
+    <main className="mx-auto max-w-6xl px-5 pt-6 pb-10">
       <NextGig />
 
       <nav className="mb-5 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-900">

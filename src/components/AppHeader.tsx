@@ -42,13 +42,7 @@ export function AppLayout() {
 
   return (
     <Slots.Provider value={slots}>
-      <AppHeader
-        hidden={hidden}
-        wide={reading}
-        backRef={setBack}
-        titleRef={setTitle}
-        actionsRef={setActions}
-      />
+      <AppHeader hidden={hidden} backRef={setBack} titleRef={setTitle} actionsRef={setActions} />
       <Outlet />
       <SharedNotice />
     </Slots.Provider>
@@ -138,14 +132,11 @@ export function HeaderActions({ children }: { children: ReactNode }) {
 
 function AppHeader({
   hidden,
-  wide,
   backRef,
   titleRef,
   actionsRef,
 }: {
   hidden: boolean;
-  /** Lines up with the song screen, which is wider for the chord diagrams. */
-  wide: boolean;
   backRef: (element: HTMLElement | null) => void;
   titleRef: (element: HTMLElement | null) => void;
   actionsRef: (element: HTMLElement | null) => void;
@@ -157,9 +148,7 @@ function AppHeader({
         hidden ? "-translate-y-full" : ""
       }`}
     >
-      <div
-        className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 ${wide ? "max-w-6xl" : "max-w-3xl"}`}
-      >
+      <div className={`mx-auto flex h-[4.2rem] items-center gap-2 px-5 max-w-6xl`}>
         {/* Back and the actions take equal room on each side, keeping the title centred. */}
         <div ref={backRef} className="flex min-w-0 flex-1 basis-0 items-center">
           {home && (

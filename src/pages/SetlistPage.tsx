@@ -118,7 +118,7 @@ export function SetlistPage() {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pt-4 pb-32">
+    <main className="mx-auto max-w-6xl px-5 pt-4 pb-32">
       <HeaderBack to="/" label="Setlists" />
       {editing && <SetlistDialog setlist={setlist} onClose={() => setEditing(false)} />}
       {sharing && <ShareDialog setlist={setlist} onClose={() => setSharing(false)} />}
@@ -304,7 +304,7 @@ export function SetlistPage() {
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
           {/* Adding on the left, playing on the right; on a phone the add buttons
               keep only their icons so the bar stays on one line. */}
-          <div className="mx-auto flex max-w-3xl items-center gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex max-w-6xl items-center gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {mine && (
               <>
                 <button

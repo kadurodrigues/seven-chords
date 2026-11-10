@@ -291,7 +291,7 @@ function SongForm({ song }: { song?: Song }) {
   return (
     <form
       onSubmit={submit}
-      className="mx-auto flex min-h-[calc(100dvh-4.2rem)] max-w-3xl flex-col px-5 pt-4 pb-28"
+      className="mx-auto flex min-h-[calc(100dvh-4.2rem)] max-w-6xl flex-col px-5 pt-4 pb-28"
     >
       <header className="mb-8 flex items-center gap-2">
         <HeaderBack onClick={cancel} label={song?.title ?? setlist?.name ?? "Songs"} />
@@ -506,7 +506,7 @@ function SongForm({ song }: { song?: Song }) {
 
       {/* Actions live at the bottom, in thumb reach on a tablet. */}
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           {song && (
             <button
               type="button"
