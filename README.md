@@ -11,6 +11,8 @@ on a music stand.
 - Transpose, auto-scroll, and keep the screen awake while playing.
 - Attach a recording (MP3 or M4A) to rehearse with: it plays in whatever key the song is
   set to, at its own tempo, and is saved on the device so it plays offline.
+- Sync the page to the recording: tap each line as the audio reaches it, and from then
+  on the page scrolls along with the audio (evenly through the song until it's marked).
 - Group songs into setlists by gig name and date.
 
 ## Stack
@@ -68,6 +70,8 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/chordpro.ts`: parsing ChordPro into lines for display
 - `src/lib/pdfLayout.ts`, `src/lib/pdfImport.ts`: rebuilding a chord chart from a PDF
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
+- `src/lib/audioSync.ts`, `src/hooks/useAudioFollow.ts`: where the audio is on the page,
+  and scrolling along with it
 - `supabase/migrations/`: tables and row-level security; `supabase/tests/` checks the policies
 - `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session
 - `src/lib/songs.ts`, `src/lib/setlists.ts`: queries and mutations (React Query); the

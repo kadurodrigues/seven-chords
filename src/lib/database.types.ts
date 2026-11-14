@@ -24,6 +24,8 @@ export type SongRow = {
   audio_path: string;
   /** Half steps from the recorded key that the audio plays in by default. */
   audio_transpose: number;
+  /** Marks syncing the page to the recording (see lib/audioSync); empty when there are none. */
+  audio_sync: { t: number; line: number }[];
   created_at: string;
   updated_at: string;
 };
@@ -100,6 +102,7 @@ export type Database = {
         | "singer"
         | "audio_path"
         | "audio_transpose"
+        | "audio_sync"
       >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;

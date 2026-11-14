@@ -22,6 +22,11 @@ export type SongLine =
 export interface ParsedSong {
   meta: Record<string, string>;
   lines: SongLine[];
+  /**
+   * For a song with lines left out (lyricsOnly): each line's index in the song it
+   * came from. Without it, lines are the song's own.
+   */
+  sources?: number[];
 }
 
 const DIRECTIVE_RE = /^\{\s*([\w-]+)\s*(?::\s*(.*?))?\s*\}$/;
@@ -194,18 +199,26 @@ export function transposeSong(song: ParsedSong, semitones: number): ParsedSong {
  */
 export function lyricsOnly(song: ParsedSong): ParsedSong {
   const lines: SongLine[] = [];
-  for (const line of song.lines) {
-    if (line.type === "chords" || line.type === "tab") continue;
+  const sources: number[] = [];
+  song.lines.forEach((line, index) => {
+    if (line.type === "chords" || line.type === "tab") return;
     if (line.type === "lyrics") {
       const text = line.segments.map((s) => s.text).join("");
-      if (text.trim()) lines.push({ type: "lyrics", segments: [{ text }] });
-      continue;
+      if (text.trim()) {
+        lines.push({ type: "lyrics", segments: [{ text }] });
+        sources.push(song.sources?.[index] ?? index);
+      }
+      return;
     }
-    if (line.type === "empty" && (lines.length === 0 || lines.at(-1)!.type === "empty")) continue;
+    if (line.type === "empty" && (lines.length === 0 || lines.at(-1)!.type === "empty")) return;
     lines.push(line);
+    sources.push(song.sources?.[index] ?? index);
+  });
+  while (lines.at(-1)?.type === "empty") {
+    lines.pop();
+    sources.pop();
   }
-  while (lines.at(-1)?.type === "empty") lines.pop();
-  return { meta: song.meta, lines };
+  return { meta: song.meta, lines, sources };
 }
 
 /** True when the text already has inline [Chord] markup, so it shouldn't be converted. */

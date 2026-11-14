@@ -10,7 +10,7 @@ import { iconButton } from "@/components/ui";
 import { useSetlist } from "@/lib/setlists";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
-import { useSongs } from "@/lib/songs";
+import { useSaveAudioSync, useSongs } from "@/lib/songs";
 
 /** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
 export function SetlistPlay() {
@@ -20,6 +20,7 @@ export function SetlistPlay() {
   const songs = useSongs();
   const { playable, save } = usePlaySettings();
   const me = useUserId();
+  const saveSync = useSaveAudioSync();
 
   const index = Number(number) - 1;
   const entry = entries[index];
@@ -83,6 +84,12 @@ export function SetlistPlay() {
         song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
+        // Only the owner marks where the audio is on the page; bandmates follow along.
+        onSyncSave={
+          song.user_id === me
+            ? (points) => saveSync.mutateAsync({ id: song.id, points })
+            : undefined
+        }
         onNext={onNext}
         onPrevious={onPrevious}
         // A bandmate's song can be played but not edited.

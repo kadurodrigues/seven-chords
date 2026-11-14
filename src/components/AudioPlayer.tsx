@@ -11,7 +11,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FloatingWindow } from "@/components/FloatingWindow";
 import { useStoredState } from "@/hooks/useStoredState";
@@ -20,6 +20,13 @@ import { transposeChord } from "@/lib/chords";
 import { ShiftedPlayer } from "@/lib/shiftedPlayer";
 
 type Status = "loading" | "ready" | "error";
+
+/** The playing recording, for the song screen to follow and to play or pause. */
+export interface AudioLink {
+  player: ShiftedPlayer;
+  playing: boolean;
+  toggle: () => void;
+}
 
 /** Half steps up or down; further than this sounds artificial. */
 const MAX_SHIFT = 6;
@@ -37,6 +44,8 @@ export function AudioPlayer({
   chordSemitones,
   defaultSemitones,
   onClose,
+  onLink,
+  footer,
 }: {
   path: string;
   title: string;
@@ -47,6 +56,10 @@ export function AudioPlayer({
   /** The key chosen for the audio in the editor, as half steps from the recorded key. */
   defaultSemitones: number;
   onClose: () => void;
+  /** Told about the recording once it's ready, and whenever it starts or stops; null when gone. */
+  onLink?: (link: AudioLink | null) => void;
+  /** More controls at the bottom of the window. */
+  footer?: ReactNode;
 }) {
   // What was changed here, and from which editor choice: a new choice starts afresh.
   const [changed, setChanged] = useStoredState<{ from: number; to: number } | null>(
@@ -124,7 +137,7 @@ export function AudioPlayer({
     return () => clearInterval(timer);
   }, [playing]);
 
-  const toggle = () => {
+  const toggle = useCallback(() => {
     const p = player.current;
     if (!p) return;
     if (p.isPlaying) {
@@ -137,7 +150,14 @@ export function AudioPlayer({
       p.play();
       setPlaying(true);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    onLink?.(
+      status === "ready" && player.current ? { player: player.current, playing, toggle } : null,
+    );
+  }, [onLink, status, playing, toggle]);
+  useEffect(() => () => onLink?.(null), [onLink]);
 
   const seek = (seconds: number) => {
     player.current?.seek(seconds);
@@ -309,6 +329,7 @@ export function AudioPlayer({
               {Math.round(volume * 100)}%
             </span>
           </div>
+          {footer}
         </div>
       )}
     </FloatingWindow>

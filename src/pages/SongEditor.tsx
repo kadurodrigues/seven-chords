@@ -30,6 +30,7 @@ import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
 import { audioFileProblem } from "@/lib/audio";
+import { readSyncPoints, remapSyncPoints } from "@/lib/audioSync";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
@@ -218,6 +219,15 @@ function SongForm({ song }: { song?: Song }) {
           ...((intro || song?.intro) && { intro }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
           ...((singer.trim() || song?.singer) && { singer: singer.trim() }),
+          // Marks syncing the page to the audio move with their lines.
+          ...(song?.audio_sync?.length &&
+            fields.content !== song.content && {
+              audio_sync: remapSyncPoints(
+                song.content,
+                fields.content,
+                readSyncPoints(song.audio_sync),
+              ),
+            }),
         },
       })
       .catch(() => null);

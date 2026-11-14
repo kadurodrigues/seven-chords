@@ -3,6 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { SyncPoint } from "./audioSync";
 import { removeSongAudio, songAudioPaths, uploadSongAudio } from "./audio";
 import type { SongRow, SongSettingsRow } from "./database.types";
 import { supabase } from "./supabase";
@@ -51,7 +52,7 @@ export function useSaveSong() {
       /** Newer columns may be left out, so saving works before their migrations have run. */
       fields: Omit<SongFields, "youtube_url" | "intro" | "audio_transpose" | "singer"> &
         Partial<Pick<SongFields, "youtube_url" | "intro" | "audio_transpose" | "singer">> &
-        Partial<Pick<Song, "capo">>;
+        Partial<Pick<Song, "capo" | "audio_sync">>;
     }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)
@@ -101,7 +102,9 @@ export function useSetSongAudio() {
       const path = file ? await uploadSongAudio(song.user_id, song.id, file) : "";
       const { data, error } = await supabase
         .from("songs")
-        .update({ audio_path: path })
+        // Marks made for the old recording don't fit a new one. Left out while there
+        // are none, so this works before the audio_sync migration has run.
+        .update({ audio_path: path, ...(song.audio_sync?.length && { audio_sync: [] }) })
         .eq("id", song.id)
         .select()
         .single();
@@ -110,6 +113,28 @@ export function useSetSongAudio() {
         throw error;
       }
       if (song.audio_path) await removeSongAudio([song.audio_path]).catch(() => undefined);
+      return data;
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Song[]>(songsKey, (songs = []) =>
+        songs.map((s) => (s.id === saved.id ? saved : s)),
+      );
+    },
+  });
+}
+
+/** Saves the marks that sync a song's page to its recording (see lib/audioSync). */
+export function useSaveAudioSync() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, points }: { id: string; points: SyncPoint[] }) => {
+      const { data, error } = await supabase
+        .from("songs")
+        .update({ audio_sync: points })
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw error;
       return data;
     },
     onSuccess: (saved) => {

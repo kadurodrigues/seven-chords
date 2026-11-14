@@ -5,13 +5,14 @@ import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
-import { useSong } from "@/lib/songs";
+import { useSaveAudioSync, useSong } from "@/lib/songs";
 
 export function SongPage() {
   const { id } = useParams();
   const { data: song, isPending } = useSong(id);
   const { playable, save } = usePlaySettings();
   const me = useUserId();
+  const saveSync = useSaveAudioSync();
 
   if (!song) return <NotFound loading={isPending} />;
 
@@ -22,6 +23,12 @@ export function SongPage() {
         song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
+        // Only the owner marks where the audio is on the page; bandmates follow along.
+        onSyncSave={
+          song.user_id === me
+            ? (points) => saveSync.mutateAsync({ id: song.id, points })
+            : undefined
+        }
         // A bandmate's song can be played but not edited.
         actions={(controls) => (
           <SongActions

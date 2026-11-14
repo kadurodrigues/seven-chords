@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 import type { ParsedSong, Segment } from "@/lib/chordpro";
 
@@ -135,23 +142,52 @@ function useChordPopover() {
   return { handlers, popover };
 }
 
-export function SongSheet({ song }: { song: ParsedSong }) {
+export function SongSheet({
+  song,
+  onLineTap,
+  marks,
+}: {
+  song: ParsedSong;
+  /**
+   * While syncing the page to the audio: called with the tapped line's index in the
+   * written song, instead of chord names opening their diagrams.
+   */
+  onLineTap?: (line: number) => void;
+  /** Shown beside lines while syncing: the times they're marked at, by written line. */
+  marks?: Map<number, string>;
+}) {
   const ref = useChordSpacing(song);
   const { handlers, popover } = useChordPopover();
+  const syncing = Boolean(onLineTap);
+  // Every line carries its index in the written song, which audio sync marks refer to.
+  const lineAttributes = (index: number) => {
+    const source = song.sources?.[index] ?? index;
+    return { "data-line": source, "data-marks": marks?.get(source) };
+  };
+  const tapLine = (event: MouseEvent) => {
+    const line = (event.target as Element).closest<HTMLElement>("[data-line]");
+    if (line) onLineTap?.(Number(line.dataset.line));
+  };
   return (
     // Spacing groups each chord row with its own lyric: a tight gap between them,
     // a wider one before the next pair, so chords never seem to belong to the line above.
-    <div ref={ref} className="leading-[1.4]" {...handlers}>
-      {popover}
+    <div
+      ref={ref}
+      className="leading-[1.4]"
+      data-syncing={syncing || undefined}
+      {...(syncing ? { onClick: tapLine } : handlers)}
+    >
+      {!syncing && popover}
       {song.lines.map((line, index) => {
         switch (line.type) {
           case "empty":
-            return <div key={index} className="h-[1em]" />;
+            return <div key={index} {...lineAttributes(index)} className="h-[1em]" />;
 
           case "section":
             return (
               <div
                 key={index}
+                {...lineAttributes(index)}
                 className="mt-[1.6em] mb-[0.5em] border-l-[3px] border-amber-500 pl-2.5 text-[0.8em] leading-tight font-semibold text-stone-500 first:mt-0 dark:text-stone-400"
               >
                 {line.label}
@@ -162,6 +198,7 @@ export function SongSheet({ song }: { song: ParsedSong }) {
             return (
               <pre
                 key={index}
+                {...lineAttributes(index)}
                 className="my-[0.4em] overflow-x-auto font-mono text-[0.8em] leading-tight"
               >
                 {line.lines.join("\n")}
@@ -170,7 +207,11 @@ export function SongSheet({ song }: { song: ParsedSong }) {
 
           case "chords":
             return (
-              <div key={index} className="mt-[0.6em] flex flex-wrap gap-x-[1.2em]">
+              <div
+                key={index}
+                {...lineAttributes(index)}
+                className="mt-[0.6em] flex flex-wrap gap-x-[1.2em]"
+              >
                 {line.segments.map((segment, i) => (
                   <ChordLabel key={i} {...segment} />
                 ))}
@@ -181,12 +222,20 @@ export function SongSheet({ song }: { song: ParsedSong }) {
             const hasChords = line.segments.some((s) => s.chord || s.annotation);
             if (!hasChords)
               return (
-                <div key={index} className="mt-[0.2em] whitespace-pre-wrap">
+                <div
+                  key={index}
+                  {...lineAttributes(index)}
+                  className="mt-[0.2em] whitespace-pre-wrap"
+                >
                   {line.segments.map((s) => s.text).join("")}
                 </div>
               );
             return (
-              <div key={index} className="mt-[0.6em] flex flex-wrap items-end">
+              <div
+                key={index}
+                {...lineAttributes(index)}
+                className="mt-[0.6em] flex flex-wrap items-end"
+              >
                 {toChunks(line.segments).map((chunk) => (
                   // The top padding is the chord row; the chord itself is positioned
                   // over it so it can overhang the following words.

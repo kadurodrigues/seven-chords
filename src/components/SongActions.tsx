@@ -10,6 +10,7 @@ import {
   Type,
   AudioLines,
   Grid2x2,
+  Highlighter,
   MonitorPlay,
   type LucideIcon,
 } from "lucide-react";
@@ -123,6 +124,11 @@ export function SongActions({
                   {controls.audio && (
                     <Switch icon={AudioLines} toggle={controls.audio} close={close}>
                       Audio
+                    </Switch>
+                  )}
+                  {controls.lineHighlight && (
+                    <Switch icon={Highlighter} toggle={controls.lineHighlight} close={close}>
+                      Highlight line
                     </Switch>
                   )}
                   {controls.youtube && (
