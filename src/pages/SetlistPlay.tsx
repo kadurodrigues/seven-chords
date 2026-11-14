@@ -53,7 +53,8 @@ export function SetlistPlay() {
     <>
       <HeaderBack to={base} label={setlist.name} />
       <HeaderActions>
-        <div className="flex items-center">
+        {/* No room beside the song's title on a phone; the Next button below the song stays. */}
+        <div className="hidden items-center sm:flex">
           <button
             type="button"
             onClick={onPrevious}

@@ -439,6 +439,7 @@ export function SongView({
           defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeAudio}
           onLink={linkAudio}
+          keepExpanded={Boolean(marking)}
           footer={
             onSyncSave && (
               <SyncControls

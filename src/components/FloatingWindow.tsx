@@ -1,4 +1,4 @@
-import { GripHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronUp, GripHorizontal, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -35,6 +35,10 @@ export function FloatingWindow({
   onClose,
   closeLabel,
   dark = false,
+  collapsed = false,
+  onCollapsedChange,
+  collapsedContent,
+  collapsedWidth,
   children,
 }: {
   storageKey: string;
@@ -48,6 +52,14 @@ export function FloatingWindow({
   closeLabel: string;
   /** Dark in both themes, as around a video. */
   dark?: boolean;
+  /**
+   * Shrunk to one bar showing `collapsedContent` in place of the title and content.
+   * With `onCollapsedChange`, the top bar has a button to collapse and expand it.
+   */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  collapsedContent?: ReactNode;
+  collapsedWidth?: number;
   /** Told whether it's being dragged, so content can stop catching the pointer. */
   children: (dragging: boolean) => ReactNode;
 }) {
@@ -88,6 +100,28 @@ export function FloatingWindow({
     );
   }, [clamp, moveTo]);
 
+  // Collapsing or expanding changes the size: the window keeps the corner of the
+  // screen it's nearest, so a bar left at the bottom stays at the bottom.
+  const before = useRef<DOMRect | null>(null);
+  const setCollapsed = (next: boolean) => {
+    before.current = ref.current!.getBoundingClientRect();
+    onCollapsedChange?.(next);
+  };
+  useLayoutEffect(() => {
+    const old = before.current;
+    if (!old) return;
+    before.current = null;
+    const box = ref.current!.getBoundingClientRect();
+    const right = old.left + old.width / 2 > window.innerWidth / 2;
+    const bottom = old.top + old.height / 2 > window.innerHeight / 2;
+    const next = clamp({
+      x: right ? old.right - box.width : old.left,
+      y: bottom ? old.bottom - box.height : old.top,
+    });
+    moveTo(next);
+    setSaved(next);
+  }, [collapsed, clamp, moveTo, setSaved]);
+
   useEffect(() => {
     const onResize = () => latest.current && moveTo(clamp(latest.current));
     window.addEventListener("resize", onResize);
@@ -126,12 +160,12 @@ export function FloatingWindow({
           : "bg-white text-stone-900 ring-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:ring-stone-700"
       }`}
       style={{
-        width: `min(${width}px, calc(100vw - ${MARGIN * 2}px))`,
+        width: `min(${collapsed && collapsedWidth ? collapsedWidth : width}px, calc(100vw - ${MARGIN * 2}px))`,
         ...(position ? { left: position.x, top: position.y } : { left: -9999, top: -9999 }),
       }}
     >
       <div
-        className={`flex h-11 touch-none items-center gap-1 pr-1 pl-3 select-none ${
+        className={`flex ${collapsed ? "h-14" : "h-11"} touch-none items-center gap-1 pr-1 pl-3 select-none ${
           dragging ? "cursor-grabbing" : "cursor-grab"
         }`}
         onPointerDown={onPointerDown}
@@ -141,19 +175,39 @@ export function FloatingWindow({
         title="Drag to move"
       >
         <GripHorizontal className="size-5 shrink-0 text-stone-400" aria-hidden />
-        <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{title}</span>
-        {actions}
+        {collapsed ? (
+          <div className="flex min-w-0 flex-1 items-center">{collapsedContent}</div>
+        ) : (
+          <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{title}</span>
+        )}
+        {!collapsed && actions}
+        {onCollapsedChange && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            className={`flex size-9 shrink-0 items-center justify-center rounded-full ${barButton}`}
+            aria-label={collapsed ? "Expand" : "Collapse to a bar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand" : "Collapse"}
+          >
+            {collapsed ? (
+              <ChevronUp className="size-5" aria-hidden />
+            ) : (
+              <ChevronDown className="size-5" aria-hidden />
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
-          className={`flex size-9 items-center justify-center rounded-full ${barButton}`}
+          className={`flex size-9 shrink-0 items-center justify-center rounded-full ${barButton}`}
           aria-label={closeLabel}
           title="Close"
         >
           <X className="size-5" aria-hidden />
         </button>
       </div>
-      {children(dragging)}
+      {!collapsed && children(dragging)}
     </div>,
     document.body,
   );

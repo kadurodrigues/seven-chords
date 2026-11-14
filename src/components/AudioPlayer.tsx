@@ -46,6 +46,7 @@ export function AudioPlayer({
   onClose,
   onLink,
   footer,
+  keepExpanded = false,
 }: {
   path: string;
   title: string;
@@ -60,6 +61,8 @@ export function AudioPlayer({
   onLink?: (link: AudioLink | null) => void;
   /** More controls at the bottom of the window. */
   footer?: ReactNode;
+  /** While something in the footer is under way (marking lines): no collapsing. */
+  keepExpanded?: boolean;
 }) {
   // What was changed here, and from which editor choice: a new choice starts afresh.
   const [changed, setChanged] = useStoredState<{ from: number; to: number } | null>(
@@ -69,6 +72,9 @@ export function AudioPlayer({
   const semitones = changed?.from === defaultSemitones ? changed.to : defaultSemitones;
   const setSemitones = (to: number) => setChanged({ from: defaultSemitones, to });
   const [volume, setVolume] = useStoredState("audioVolume", 1);
+  // A bar with just play and the time, out of the song's way; phones start with it.
+  const [collapsedChoice, setCollapsed] = useStoredState("audioCollapsed", window.innerWidth < 640);
+  const collapsed = collapsedChoice && !keepExpanded;
   const volumeRef = useRef(volume);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState("");
@@ -176,6 +182,47 @@ export function AudioPlayer({
       label={`Audio: ${title}`}
       title={title}
       width={380}
+      collapsedWidth={300}
+      collapsed={collapsed}
+      onCollapsedChange={keepExpanded ? undefined : setCollapsed}
+      collapsedContent={
+        <>
+          <button
+            type="button"
+            onClick={toggle}
+            disabled={!ready}
+            aria-label={playing ? "Pause audio" : "Play audio"}
+            title={playing ? "Pause" : "Play"}
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 disabled:opacity-50"
+          >
+            {status === "loading" ? (
+              <LoaderCircle className="size-5 animate-spin" aria-hidden />
+            ) : playing ? (
+              <Pause className="size-5" aria-hidden />
+            ) : (
+              <Play className="size-5" aria-hidden />
+            )}
+          </button>
+          <span className="min-w-0 flex-1 px-2.5 leading-tight">
+            <span className="block truncate text-sm font-semibold">{title}</span>
+            <span className="block text-xs text-stone-500 tabular-nums">
+              {status === "error"
+                ? "Couldn't play"
+                : `${clock(time)} / ${ready ? clock(duration) : "–:––"}`}
+            </span>
+          </span>
+          {/* How far through: a thin line along the bottom of the bar. */}
+          <span
+            className="absolute inset-x-0 bottom-0 h-0.5 bg-stone-200 dark:bg-stone-800"
+            aria-hidden
+          >
+            <span
+              className="block h-full bg-amber-500"
+              style={{ width: `${duration ? (time / duration) * 100 : 0}%` }}
+            />
+          </span>
+        </>
+      }
       onClose={onClose}
       closeLabel="Close audio"
       actions={
