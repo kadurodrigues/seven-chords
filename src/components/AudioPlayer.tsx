@@ -26,6 +26,9 @@ export interface AudioLink {
   player: ShiftedPlayer;
   playing: boolean;
   toggle: () => void;
+  /** Silent: the window's volume at 0. The page still follows along. */
+  muted: boolean;
+  toggleMute: () => void;
 }
 
 /** Half steps up or down; further than this sounds artificial. */
@@ -47,6 +50,7 @@ export function AudioPlayer({
   onLink,
   footer,
   keepExpanded = false,
+  windowOpen = true,
 }: {
   path: string;
   title: string;
@@ -63,6 +67,11 @@ export function AudioPlayer({
   footer?: ReactNode;
   /** While something in the footer is under way (marking lines): no collapsing. */
   keepExpanded?: boolean;
+  /**
+   * False keeps the recording loaded and playable from the song's toolbar, with no
+   * window: for songs whose page follows the audio.
+   */
+  windowOpen?: boolean;
 }) {
   // What was changed here, and from which editor choice: a new choice starts afresh.
   const [changed, setChanged] = useStoredState<{ from: number; to: number } | null>(
@@ -158,11 +167,16 @@ export function AudioPlayer({
     }
   }, []);
 
+  const muted = volume === 0;
+  const toggleMute = useCallback(() => setVolume((v) => (v > 0 ? 0 : 1)), [setVolume]);
+
   useEffect(() => {
     onLink?.(
-      status === "ready" && player.current ? { player: player.current, playing, toggle } : null,
+      status === "ready" && player.current
+        ? { player: player.current, playing, toggle, muted, toggleMute }
+        : null,
     );
-  }, [onLink, status, playing, toggle]);
+  }, [onLink, status, playing, toggle, muted, toggleMute]);
   useEffect(() => () => onLink?.(null), [onLink]);
 
   const seek = (seconds: number) => {
@@ -176,6 +190,7 @@ export function AudioPlayer({
   const roundButton =
     "flex size-9 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-200 disabled:opacity-30 dark:text-stone-300 dark:hover:bg-stone-800";
 
+  if (!windowOpen) return null;
   return (
     <FloatingWindow
       storageKey="recordingPosition"
@@ -349,7 +364,7 @@ export function AudioPlayer({
           <div className="mt-2 flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setVolume(volume > 0 ? 0 : 1)}
+              onClick={toggleMute}
               aria-label={volume > 0 ? "Mute" : "Unmute"}
               title={volume > 0 ? "Mute" : "Unmute"}
               className={roundButton}

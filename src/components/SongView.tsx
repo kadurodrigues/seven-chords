@@ -1,4 +1,13 @@
-import { AudioLines, Pause, Play, Type, Undo2, type LucideIcon } from "lucide-react";
+import {
+  AudioLines,
+  Pause,
+  Play,
+  Type,
+  Undo2,
+  Volume2,
+  VolumeX,
+  type LucideIcon,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -171,6 +180,8 @@ export function SongView({
     [setPlaying],
   );
   const closeAudio = () => {
+    // A song with marks keeps its audio loaded for the toolbar: closing still stops it.
+    if (audio?.playing) audio.toggle();
     setHearing(false);
     setMarking(null);
   };
@@ -388,7 +399,7 @@ export function SongView({
                     ? "The page scrolls with the audio; tap to stop"
                     : "Scroll the page with the audio"
                 }
-                className="flex h-10 items-center justify-center gap-1.5 rounded-full pr-3.5 pl-1.5 text-sm font-semibold whitespace-nowrap hover:bg-stone-200 dark:hover:bg-stone-800"
+                className="flex h-10 items-center justify-center gap-1.5 rounded-full pr-2.5 pl-1.5 text-sm font-semibold whitespace-nowrap hover:bg-stone-200 dark:hover:bg-stone-800"
               >
                 <AudioLines
                   className={`size-4 ${followAudio ? "text-amber-600 dark:text-amber-400" : "text-stone-400"}`}
@@ -400,6 +411,12 @@ export function SongView({
                   {followAudio ? "Following audio" : "Not following"}
                 </span>
               </button>
+              {/* Silent, the page still keeps the recording's time: play along without it. */}
+              <IconButton
+                icon={audio.muted ? VolumeX : Volume2}
+                label={audio.muted ? "Turn the audio's sound on" : "Play without sound"}
+                onClick={audio.toggleMute}
+              />
             </Pill>
           ) : (
             <Pill label="Auto-scroll">
@@ -429,8 +446,10 @@ export function SongView({
         </div>
       </nav>
 
-      {audioPath && hearing && (
+      {/* A song with marks follows its audio from the toolbar, window or not. */}
+      {audioPath && (hearing || syncPoints.length > 0) && (
         <AudioPlayer
+          windowOpen={hearing}
           key={audioPath}
           path={audioPath}
           title={song.title}
