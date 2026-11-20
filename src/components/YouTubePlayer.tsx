@@ -12,6 +12,9 @@ const VIDEO_WIDTH = 356;
  * The song's YouTube video in a small floating window that can be dragged anywhere.
  * Connected to the YouTube IFrame Player API so the page can sync and auto-scroll
  * with the video; falls back to a plain embed if the script is blocked.
+ *
+ * With `windowOpen` false the window is hidden but the player stays mounted, so a
+ * song whose page is synced to YouTube can still be followed from the toolbar.
  */
 export function YouTubePlayer({
   video,
@@ -20,6 +23,7 @@ export function YouTubePlayer({
   onClose,
   onLink,
   footer,
+  windowOpen = true,
 }: {
   video: YouTubeVideo;
   title: string;
@@ -28,14 +32,22 @@ export function YouTubePlayer({
   onClose: () => void;
   onLink?: (link: AudioLink | null) => void;
   footer?: ReactNode;
+  /**
+   * False keeps the recording loaded and playable from the song's toolbar, with no
+   * window: for songs whose page follows the YouTube video.
+   */
+  windowOpen?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubeSyncedPlayer | null>(null);
+  const windowOpenRef = useRef(windowOpen);
+  windowOpenRef.current = windowOpen;
   const [status, setStatus] = useState<"loading" | "ready" | "fallback">("loading");
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** Play or seek+play requested while the API was still loading. */
   const queued = useRef<{ from?: number } | null>(
-    initialSeek !== undefined && initialSeek !== null ? { from: initialSeek } : { from: undefined },
+    initialSeek !== undefined && initialSeek !== null ? { from: initialSeek } : null,
   );
 
   useEffect(() => {
@@ -44,7 +56,9 @@ export function YouTubePlayer({
     let teardown: (() => void) | undefined;
     let cancelled = false;
 
-    void YouTubeSyncedPlayer.mount(container, video, initialSeek == null, {
+    // Never autoplay on mount: a song with sync marks keeps this player hidden and
+    // must not start the video until the toolbar or a marked line asks for it.
+    void YouTubeSyncedPlayer.mount(container, video, false, {
       onReady: (created) => {
         if (cancelled) return;
         playerRef.current = created;
@@ -54,6 +68,9 @@ export function YouTubePlayer({
           const pending = queued.current;
           queued.current = null;
           if (pending.from !== undefined) created.seek(pending.from);
+          created.play();
+          setPlaying(true);
+        } else if (windowOpenRef.current) {
           created.play();
           setPlaying(true);
         }
@@ -80,7 +97,30 @@ export function YouTubePlayer({
       playerRef.current = null;
       teardown?.();
     };
-  }, [video, initialSeek]);
+  }, [video]);
+
+  // A seek requested after the player is already up (tap a marked line, then open).
+  useEffect(() => {
+    if (initialSeek === undefined || initialSeek === null) return;
+    const p = playerRef.current;
+    if (!p) {
+      queued.current = { from: initialSeek };
+      setPlaying(true);
+      return;
+    }
+    p.seek(initialSeek);
+    p.play();
+    setPlaying(true);
+  }, [initialSeek]);
+
+  // Opening the window (with no queued seek) starts the video, as before.
+  useEffect(() => {
+    if (!windowOpen) return;
+    const p = playerRef.current;
+    if (!p || p.isPlaying || queued.current) return;
+    p.play();
+    setPlaying(true);
+  }, [windowOpen]);
 
   const toggle = useCallback(() => {
     const p = playerRef.current;
@@ -148,6 +188,7 @@ export function YouTubePlayer({
       title={title}
       width={VIDEO_WIDTH}
       dark
+      open={windowOpen}
       onClose={onClose}
       closeLabel="Close YouTube"
       actions={

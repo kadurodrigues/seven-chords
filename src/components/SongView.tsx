@@ -160,10 +160,14 @@ export function SongView({
   const sheet = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
 
-  // Active recording driving the toolbar and auto-scroll: YouTube while open, otherwise
-  // the song's audio file (unless it failed to load, e.g. offline before caching).
+  // Active recording driving the toolbar and auto-scroll: YouTube while its window is
+  // open, the song's audio file when it has one (or sync marks), otherwise a YouTube
+  // video kept loaded for songs synced to YouTube alone.
   const media =
-    (listening && youtubeLink) || (audioLink && audioLink.status !== "error" ? audioLink : null);
+    (listening && youtubeLink) ||
+    (audioLink && audioLink.status !== "error" ? audioLink : null) ||
+    (!audioPath && youtubeLink) ||
+    null;
 
   // A song's recording is saved on the device the first time the song is opened
   // online, so it plays at a gig with no connection. `loadSongAudio` deduplicates
@@ -236,6 +240,8 @@ export function SongView({
     });
   };
   const closeYouTube = () => {
+    // A song with marks keeps YouTube loaded for the toolbar: closing still stops it.
+    if (youtubeLink?.playing) youtubeLink.toggle();
     setListening(false);
     setYoutubeSeek(null);
     if (!audioPath) setMarking(null);
@@ -618,10 +624,13 @@ export function SongView({
           }
         />
       )}
-      {video && listening && (
+      {/* A song synced to YouTube keeps the player loaded for the toolbar, window or not. */}
+      {video && (listening || (!audioPath && syncPoints.length > 0)) && (
         <YouTubePlayer
+          key={video.id}
           video={video}
           title={song.title}
+          windowOpen={listening}
           initialSeek={youtubeSeek}
           onClose={closeYouTube}
           onLink={linkYouTube}

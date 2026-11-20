@@ -45,6 +45,7 @@ export function FloatingWindow({
   onCollapsedChange,
   collapsedContent,
   collapsedWidth,
+  open = true,
   children,
 }: {
   storageKey: string;
@@ -66,6 +67,11 @@ export function FloatingWindow({
   onCollapsedChange?: (collapsed: boolean) => void;
   collapsedContent?: ReactNode;
   collapsedWidth?: number;
+  /**
+   * False keeps the window mounted but hidden (e.g. a YouTube player that still
+   * drives the song toolbar after its sync marks are saved).
+   */
+  open?: boolean;
   /** Told whether it's being dragged, so content can stop catching the pointer. */
   children: (dragging: boolean) => ReactNode;
 }) {
@@ -160,6 +166,7 @@ export function FloatingWindow({
       ref={ref}
       role="dialog"
       aria-label={label}
+      aria-hidden={!open}
       className={`fixed z-40 overflow-hidden rounded-2xl shadow-2xl ring-1 ${
         dark
           ? "bg-stone-900 text-white ring-black/10"
@@ -168,6 +175,8 @@ export function FloatingWindow({
       style={{
         width: `min(${collapsed && collapsedWidth ? collapsedWidth : width}px, calc(100vw - ${MARGIN * 2}px))`,
         ...(position ? { left: position.x, top: position.y } : { left: -9999, top: -9999 }),
+        // Keep the iframe in the DOM (so YouTube's API still runs) while the window is closed.
+        ...(!open && { visibility: "hidden", pointerEvents: "none" }),
       }}
     >
       <div
