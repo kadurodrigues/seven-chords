@@ -1,5 +1,7 @@
 # Experimental stems (Demucs) — status and plan
 
+On screen these are **parts** (editor: "Parts", "Split into parts"; song ⋯ menu: "Mixer"); code, database and functions keep the name *stems*.
+
 Summary of the instrument-separation feature for Seven Chords: concept, quality gate, what shipped, and the deferred auto-separation backend choice.
 
 ---
@@ -87,14 +89,14 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 ### 4. Floating mixer UI
 
 - [`src/components/StemMixerPlayer.tsx`](../src/components/StemMixerPlayer.tsx)
-- Song screen: ⋯ menu → **Stems** ([`SongView`](../src/components/SongView.tsx) / [`SongActions`](../src/components/SongActions.tsx))
+- Song screen: ⋯ menu → **Mixer** ([`SongView`](../src/components/SongView.tsx) / [`SongActions`](../src/components/SongActions.tsx))
 - Bleed disclaimer in the UI
 
 ### How to try (manual path)
 
 1. Run both `audio_stems` migrations in Supabase (if not already)
 2. Save a song, then Edit → upload `htdemucs_6s` stems
-3. Open the song → ⋯ → **Stems**
+3. Open the song → ⋯ → **Mixer**
 
 ---
 
@@ -105,7 +107,7 @@ Decision (2026-11-20): **Replicate**, triggered by a button (never automatically
 ### How it works
 
 ```text
-Editor → Stems → [Separate stems]  (owner, song saved with a recording)
+Editor → Parts → [Split into parts]  (owner, song saved with a recording)
   → stems-start (edge function, checks login + ownership + daily limit + one job per song)
       inserts stem_jobs row, makes a 1-hour signed URL to the private MP3,
       creates a Replicate prediction (ryan5453/demucs, htdemucs_6s, MP3 192 kbps)
@@ -119,7 +121,7 @@ Editor → Stems → [Separate stems]  (owner, song saved with a recording)
 - Replicate deletes API prediction outputs after ~1 hour, so the webhook copies them right away.
 - Missed webhook: if a job is quiet for 4+ minutes, the app calls `stems-start` with `action: "check"`, which asks Replicate directly and finishes (or fails) the job.
 - Stale stems: a job records `source_audio_path`; if the song's recording is replaced later, the editor says the stems are from an older recording.
-- Manual upload is still there, under "Upload stems yourself".
+- Manual upload is still there, under "Upload parts yourself".
 
 Files: `supabase/migrations/20261121000000_stem_jobs.sql`, `supabase/functions/{stems-start,stems-webhook,_shared}`, `src/lib/stemJobs.ts`, `StemFields` in `src/pages/SongEditor.tsx`.
 
@@ -157,12 +159,12 @@ curl -s -X POST https://api.replicate.com/v1/predictions \
        "input":{"audio":"<mp3 url>","model":"htdemucs_6s","output_format":"mp3","mp3_bitrate":192}}'
 ```
 
-Then in the app: edit a song with a recording → Stems → **Separate stems**; logs are under Supabase → Edge Functions → each function → Logs.
+Then in the app: edit a song with a recording → Parts → **Split into parts**; logs are under Supabase → Edge Functions → each function → Logs.
 
 ### Later
 
 - Liland-style guitar mask if raw 6s guitar is thin; revisit piano/other for keys players
-- "Separate stems" in the song screen's ⋯ menu (today it's in the editor)
+- "Split into parts" in the song screen's ⋯ menu (today it's in the editor)
 
 ---
 

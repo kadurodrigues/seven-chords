@@ -99,7 +99,7 @@ async function invoke(songId: string, action: "start" | "check"): Promise<StemJo
       if (body?.error) throw new Error(body.error);
     }
     throw new Error(
-      navigator.onLine ? "Couldn't reach the stem separator." : "Separating needs a connection.",
+      navigator.onLine ? "Couldn't reach the part splitter." : "Splitting needs a connection.",
     );
   }
   return data?.job ?? null;

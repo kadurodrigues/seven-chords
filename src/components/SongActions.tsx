@@ -159,7 +159,7 @@ export function SongActions({
                   )}
                   {controls.stems && (
                     <Switch icon={SlidersHorizontal} toggle={controls.stems} close={close}>
-                      Stems
+                      Mixer
                     </Switch>
                   )}
                   {controls.lineHighlight && (

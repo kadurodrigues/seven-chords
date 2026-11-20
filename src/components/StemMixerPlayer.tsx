@@ -166,8 +166,8 @@ export function StemMixerPlayer({
         setPlaying(false);
         setError(
           navigator.onLine
-            ? `Couldn't play the stems${e instanceof Error && e.message ? `: ${e.message}` : ""}.`
-            : "The stems aren't saved on this device yet; they need a connection the first time.",
+            ? `Couldn't play the parts${e instanceof Error && e.message ? `: ${e.message}` : ""}.`
+            : "The parts aren't saved on this device yet; they need a connection the first time.",
         );
         setStatus("error");
       }
@@ -290,8 +290,8 @@ export function StemMixerPlayer({
   return (
     <FloatingWindow
       storageKey="stemMixerPosition"
-      label={`Stems: ${title}`}
-      title={`${title} · stems`}
+      label={`Mixer: ${title}`}
+      title={`${title} · mixer`}
       width={400}
       collapsedWidth={300}
       collapsed={collapsed}
@@ -302,7 +302,7 @@ export function StemMixerPlayer({
             type="button"
             onClick={toggle}
             disabled={status === "error"}
-            aria-label={playing ? "Pause stems" : "Play stems"}
+            aria-label={playing ? "Pause mixer" : "Play mixer"}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 disabled:opacity-50"
           >
             {status === "loading" ? (
@@ -318,7 +318,7 @@ export function StemMixerPlayer({
             <span className="block text-xs text-stone-500 tabular-nums">
               {status === "error"
                 ? "Couldn't play"
-                : `${clock(time)} / ${ready ? clock(duration) : "–:––"} · stems`}
+                : `${clock(time)} / ${ready ? clock(duration) : "–:––"} · mixer`}
             </span>
           </span>
           <span
@@ -333,7 +333,7 @@ export function StemMixerPlayer({
         </>
       }
       onClose={onClose}
-      closeLabel="Close stems"
+      closeLabel="Close mixer"
       actions={
         <>
           <SlidersHorizontal className="mr-1 size-4 shrink-0 text-stone-400" aria-hidden />
@@ -353,7 +353,7 @@ export function StemMixerPlayer({
               type="button"
               onClick={toggle}
               disabled={status === "error"}
-              aria-label={playing ? "Pause stems" : "Play stems"}
+              aria-label={playing ? "Pause mixer" : "Play mixer"}
               className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 disabled:opacity-50"
             >
               {status === "loading" ? (
@@ -378,7 +378,7 @@ export function StemMixerPlayer({
                   value={time}
                   onChange={(e) => seek(Number(e.target.value))}
                   disabled={!ready}
-                  aria-label="Position in the stems"
+                  aria-label="Position in the song"
                   className="block w-full accent-amber-500"
                 />
                 <div className="flex justify-between text-xs text-stone-500 tabular-nums">
@@ -399,7 +399,7 @@ export function StemMixerPlayer({
           </div>
 
           <p className="mt-2 text-xs text-stone-500">
-            Experimental · Demucs stems may bleed (guitar can pull keys).
+            Experimental · split parts can bleed into each other (guitar may pick up keys).
           </p>
 
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -506,14 +506,14 @@ export function StemMixerPlayer({
           <div className="mt-3 flex items-center gap-2">
             <div
               role="group"
-              aria-label="Stems key"
+              aria-label="Mixer key"
               className="flex h-10 items-center rounded-full bg-stone-100 px-0.5 dark:bg-stone-800"
             >
               <button
                 type="button"
                 onClick={() => setSemitones(Math.max(-MAX_SHIFT, semitones - 1))}
                 disabled={semitones <= -MAX_SHIFT}
-                aria-label="Stems down a half step"
+                aria-label="Mixer down a half step"
                 className={roundButton}
               >
                 <Minus className="size-4" aria-hidden />
@@ -537,7 +537,7 @@ export function StemMixerPlayer({
                 type="button"
                 onClick={() => setSemitones(Math.min(MAX_SHIFT, semitones + 1))}
                 disabled={semitones >= MAX_SHIFT}
-                aria-label="Stems up a half step"
+                aria-label="Mixer up a half step"
                 className={roundButton}
               >
                 <Plus className="size-4" aria-hidden />
@@ -548,7 +548,7 @@ export function StemMixerPlayer({
                 type="button"
                 onClick={() => setSemitones(chordSemitones)}
                 className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800"
-                title="Play the stems in the key the chords are in"
+                title="Play the mixer in the key the chords are in"
               >
                 <Link2 className="size-4" aria-hidden /> Match chords
               </button>

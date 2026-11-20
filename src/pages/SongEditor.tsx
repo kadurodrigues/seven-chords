@@ -755,9 +755,9 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
   const startSeparating = async () => {
     if (hasStems) {
       const confirmed = await confirm({
-        title: "Replace the stems?",
-        message: "The stems attached now are replaced by new ones from the song's recording.",
-        confirmLabel: "Separate again",
+        title: "Replace the parts?",
+        message: "The parts attached now are replaced by new ones split from the song's recording.",
+        confirmLabel: "Split again",
       });
       if (!confirmed) return;
     }
@@ -773,21 +773,21 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
       : audioPending
         ? { text: "Save the song first, so the new recording is the one separated.", tone: "muted" }
         : job.data?.status === "saving"
-          ? { text: "Saving the stems…", tone: "muted" }
+          ? { text: "Saving the parts…", tone: "muted" }
           : running
             ? {
-                text: "Separating… usually 1–2 minutes. You can leave this page; the stems attach themselves.",
+                text: "Splitting… usually 1–2 minutes. You can leave this page; the parts attach themselves.",
                 tone: "muted",
               }
             : showFailure
-              ? { text: job.data?.error || "The separation failed. Try again.", tone: "error" }
+              ? { text: job.data?.error || "Splitting failed. Try again.", tone: "error" }
               : outdated
                 ? {
-                    text: "These stems are from an older recording. Separate again to match the new one.",
+                    text: "These parts are from an older recording. Split again to match the new one.",
                     tone: "warn",
                   }
                 : job.data?.status === "ready" && hasStems
-                  ? { text: "Stems ready: open the song, then ⋯ → Stems.", tone: "muted" }
+                  ? { text: "Parts ready: open the song, then ⋯ → Mixer.", tone: "muted" }
                   : null;
   const [busy, setBusy] = useState<AudioStemId | "all" | null>(null);
   const [error, setError] = useState("");
@@ -802,7 +802,7 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
     await setStems.mutateAsync({ song, changes }).then(
       () => undefined,
       (e: unknown) => {
-        setError(e instanceof Error ? e.message : "Couldn't update the stems.");
+        setError(e instanceof Error ? e.message : "Couldn't update the parts.");
       },
     );
     setBusy(null);
@@ -879,7 +879,7 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
         <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
         <div className="min-w-0">
           <p className="font-semibold text-stone-800 dark:text-stone-100">
-            Stems <span className="font-normal text-stone-500">(experimental)</span>
+            Parts <span className="font-normal text-stone-500">(experimental)</span>
           </p>
           <p className="mt-0.5 text-sm text-stone-500">
             Split the recording into vocals, drums, bass, guitar, piano and other, to rehearse with
@@ -900,7 +900,7 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
           ) : (
             <Wand2 className="size-4" aria-hidden />
           )}
-          {running ? "Separating…" : hasStems ? "Separate again" : "Separate stems"}
+          {running ? "Splitting…" : hasStems ? "Split again" : "Split into parts"}
         </button>
         {separateStatus && (
           <p
@@ -921,7 +921,7 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
       <details className="group mt-4">
         <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300">
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
-          Upload stems yourself
+          Upload parts yourself
         </summary>
         <div className="mt-2 flex flex-wrap items-start gap-3">
           <p className="min-w-0 flex-1 basis-60 text-sm text-stone-500">
