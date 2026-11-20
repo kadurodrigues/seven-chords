@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readSyncPoints, remapSyncPoints, syncedPosition } from "./audioSync";
+import { readSyncPoints, remapSyncPoints, syncedPosition, timeForLine } from "./audioSync";
 
 // Line n's top is at n * 100 on the page; the sheet runs from 0 to 1000.
 const top = (line: number) => line * 100;
@@ -94,5 +94,25 @@ describe("remapSyncPoints", () => {
       { t: 1, line: 1 },
       { t: 9, line: 5 },
     ]);
+  });
+});
+
+describe("timeForLine", () => {
+  const points = [
+    { t: 12.5, line: 1 },
+    { t: 45, line: 4 },
+    { t: 105, line: 4 },
+  ];
+
+  it("returns null for unmarked lines and the timestamp for marked lines", () => {
+    expect(timeForLine(0, points)).toBeNull();
+    expect(timeForLine(1, points)).toBe(12.5);
+    expect(timeForLine(4, points)).toBe(45);
+  });
+
+  it("cycles through multiple marks on a repeated line when tapped again nearby", () => {
+    expect(timeForLine(4, points, 46, true)).toBe(105);
+    expect(timeForLine(4, points, 106, true)).toBe(45);
+    expect(timeForLine(4, points, 70, true)).toBe(45);
   });
 });

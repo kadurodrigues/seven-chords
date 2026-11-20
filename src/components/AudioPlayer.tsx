@@ -16,23 +16,22 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { FloatingWindow } from "@/components/FloatingWindow";
 import { useStoredState } from "@/hooks/useStoredState";
 import { isSongAudioSaved, loadSongAudio } from "@/lib/audio";
+import type { AudioLink } from "@/lib/audioSync";
 import { transposeChord } from "@/lib/chords";
-import { ShiftedPlayer } from "@/lib/shiftedPlayer";
+import { RecordingPlayer } from "@/lib/shiftedPlayer";
+
+export type { AudioLink };
 
 type Status = "loading" | "ready" | "error";
 
-/** The playing recording, for the song screen to follow and to play or pause. */
-export interface AudioLink {
-  player: ShiftedPlayer;
-  playing: boolean;
-  toggle: () => void;
-  /** Silent: the window's volume at 0. The page still follows along. */
-  muted: boolean;
-  toggleMute: () => void;
-}
-
 /** Half steps up or down; further than this sounds artificial. */
 const MAX_SHIFT = 6;
+
+function unlockAudioSession() {
+  // On iPhone and iPad, plays even with the ring switch on silent, like music does.
+  const session = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = "playback";
+}
 
 /**
  * The song's audio in a floating window, with a key of its own: it starts in the
@@ -61,7 +60,7 @@ export function AudioPlayer({
   /** The key chosen for the audio in the editor, as half steps from the recorded key. */
   defaultSemitones: number;
   onClose: () => void;
-  /** Told about the recording once it's ready, and whenever it starts or stops; null when gone. */
+  /** Told about the recording while loading, ready or failed; null when unmounted. */
   onLink?: (link: AudioLink | null) => void;
   /** More controls at the bottom of the window. */
   footer?: ReactNode;
@@ -91,32 +90,51 @@ export function AudioPlayer({
   const [time, setTime] = useState(0);
   const [saved, setSaved] = useState(false);
   const [duration, setDuration] = useState(0);
-  const player = useRef<ShiftedPlayer | null>(null);
+  const player = useRef<RecordingPlayer | null>(null);
   const semitonesRef = useRef(semitones);
+  /** Play or seek+play tapped while the file was still loading. */
+  const queued = useRef<{ from?: number } | null>(null);
 
-  // Downloads (or reads the saved copy) and decodes the recording. SongView mounts a
-  // new player for another song, so this runs once per recording.
+  // Downloads (or reads the saved copy) and prepares the recording. SongView mounts
+  // a new player for another song, so this runs once per recording.
   useEffect(() => {
     let cancelled = false;
-    const context = new AudioContext();
     loadSongAudio(path)
-      .then((blob) => blob.arrayBuffer())
-      .then((data) => context.decodeAudioData(data))
-      .then((buffer) => {
-        if (cancelled) return;
-        const created = new ShiftedPlayer(context, buffer, () => {
-          setPlaying(false);
-          setTime(0);
-        });
+      .then((blob) =>
+        RecordingPlayer.create(blob, semitonesRef.current, {
+          onEnd: () => {
+            setPlaying(false);
+            setTime(0);
+          },
+          onStateChange: (next) => setPlaying(next),
+        }),
+      )
+      .then((created) => {
+        if (cancelled) {
+          created.destroy();
+          return;
+        }
         created.semitones = semitonesRef.current;
         created.volume = volumeRef.current;
         player.current = created;
         setDuration(created.duration);
         setStatus("ready");
+        if (queued.current) {
+          const pending = queued.current;
+          queued.current = null;
+          if (pending.from !== undefined) {
+            created.seek(pending.from);
+            setTime(pending.from);
+          }
+          created.play();
+          setPlaying(true);
+        }
         void isSongAudioSaved(path).then((s) => !cancelled && setSaved(s));
       })
       .catch((e: unknown) => {
         if (cancelled) return;
+        queued.current = null;
+        setPlaying(false);
         setError(
           navigator.onLine
             ? `Couldn't play the audio${e instanceof Error && e.message ? `: ${e.message}` : ""}.`
@@ -126,11 +144,11 @@ export function AudioPlayer({
       });
     return () => {
       cancelled = true;
-      player.current?.pause();
+      queued.current = null;
+      player.current?.destroy();
       player.current = null;
       setPlaying(false);
       setTime(0);
-      void context.close();
     };
   }, [path]);
 
@@ -154,29 +172,64 @@ export function AudioPlayer({
 
   const toggle = useCallback(() => {
     const p = player.current;
-    if (!p) return;
+    if (!p) {
+      if (status !== "loading") return;
+      if (queued.current) {
+        queued.current = null;
+        setPlaying(false);
+      } else {
+        unlockAudioSession();
+        queued.current = {};
+        setPlaying(true);
+      }
+      return;
+    }
     if (p.isPlaying) {
       p.pause();
       setPlaying(false);
     } else {
-      // On iPhone and iPad, plays even with the ring switch on silent, like music does.
-      const session = (navigator as { audioSession?: { type: string } }).audioSession;
-      if (session) session.type = "playback";
+      unlockAudioSession();
       p.play();
       setPlaying(true);
     }
-  }, []);
+  }, [status]);
+
+  const playFrom = useCallback(
+    (seconds: number) => {
+      unlockAudioSession();
+      const p = player.current;
+      if (!p) {
+        if (status !== "loading") return;
+        queued.current = { from: seconds };
+        setTime(seconds);
+        setPlaying(true);
+        return;
+      }
+      p.seek(seconds);
+      setTime(seconds);
+      if (!p.isPlaying) {
+        p.play();
+        setPlaying(true);
+      }
+    },
+    [status],
+  );
 
   const muted = volume === 0;
   const toggleMute = useCallback(() => setVolume((v) => (v > 0 ? 0 : 1)), [setVolume]);
 
   useEffect(() => {
-    onLink?.(
-      status === "ready" && player.current
-        ? { player: player.current, playing, toggle, muted, toggleMute }
-        : null,
-    );
-  }, [onLink, status, playing, toggle, muted, toggleMute]);
+    onLink?.({
+      status,
+      error: error || undefined,
+      player: status === "ready" ? player.current : null,
+      playing,
+      toggle,
+      playFrom,
+      muted,
+      toggleMute,
+    });
+  }, [onLink, status, error, playing, toggle, playFrom, muted, toggleMute]);
   useEffect(() => () => onLink?.(null), [onLink]);
 
   const seek = (seconds: number) => {
@@ -205,7 +258,7 @@ export function AudioPlayer({
           <button
             type="button"
             onClick={toggle}
-            disabled={!ready}
+            disabled={status === "error"}
             aria-label={playing ? "Pause audio" : "Play audio"}
             title={playing ? "Pause" : "Play"}
             className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 disabled:opacity-50"
@@ -256,7 +309,7 @@ export function AudioPlayer({
             <button
               type="button"
               onClick={toggle}
-              disabled={!ready}
+              disabled={status === "error"}
               aria-label={playing ? "Pause audio" : "Play audio"}
               title={playing ? "Pause" : "Play"}
               className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-500 text-stone-950 disabled:opacity-50"
