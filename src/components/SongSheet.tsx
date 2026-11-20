@@ -105,14 +105,15 @@ function useChordSpacing(song: ParsedSong) {
 /**
  * Shows a chord's diagram next to its name: hovering with a mouse previews it, and
  * a click or tap pins it until it's dismissed. One set of handlers on the sheet
- * serves every chord name in it.
+ * serves every chord name in it; tapping a marked line outside a chord starts
+ * playback from that line.
  */
-function useChordPopover() {
+function useSheetInteractions(onLinePlay?: (line: number) => void) {
   const [anchor, setAnchor] = useState<ChordAnchor | null>(null);
   const close = useCallback(() => setAnchor(null), []);
 
-  const chordAt = (event: { target: EventTarget }) =>
-    (event.target as Element).closest<HTMLElement>("[data-chord-name]");
+  const chordAt = (event: { target: EventTarget | null }) =>
+    event.target instanceof Element ? event.target.closest<HTMLElement>("[data-chord-name]") : null;
 
   const handlers = {
     onPointerOver: (event: PointerEvent) => {
@@ -128,13 +129,25 @@ function useChordPopover() {
       if (event.pointerType !== "mouse" || !chordAt(event)) return;
       setAnchor((current) => (current?.pinned ? current : null));
     },
-    onClick: (event: { target: EventTarget }) => {
+    onClick: (event: MouseEvent) => {
       const label = chordAt(event);
-      if (!label) return;
-      const chord = label.dataset.chordName!;
-      setAnchor((current) =>
-        current?.pinned && current.chord === chord ? null : { chord, element: label, pinned: true },
-      );
+      if (label) {
+        const chord = label.dataset.chordName!;
+        setAnchor((current) =>
+          current?.pinned && current.chord === chord
+            ? null
+            : { chord, element: label, pinned: true },
+        );
+        return;
+      }
+      if (!onLinePlay || anchor?.pinned) return;
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed) return;
+      const line =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("[data-line][data-synced]")
+          : null;
+      if (line) onLinePlay(Number(line.dataset.line));
     },
   };
 
@@ -146,6 +159,8 @@ export function SongSheet({
   song,
   onLineTap,
   marks,
+  syncedLines,
+  onLinePlay,
 }: {
   song: ParsedSong;
   /**
@@ -155,14 +170,24 @@ export function SongSheet({
   onLineTap?: (line: number) => void;
   /** Shown beside lines while syncing: the times they're marked at, by written line. */
   marks?: Map<number, string>;
+  /** Written line indices with saved sync marks that can be tapped to jump & play. */
+  syncedLines?: ReadonlySet<number>;
+  /** Called when a marked line is tapped during normal viewing to play from that mark. */
+  onLinePlay?: (line: number) => void;
 }) {
   const ref = useChordSpacing(song);
-  const { handlers, popover } = useChordPopover();
   const syncing = Boolean(onLineTap);
+  const { handlers, popover } = useSheetInteractions(syncing ? undefined : onLinePlay);
   // Every line carries its index in the written song, which audio sync marks refer to.
   const lineAttributes = (index: number) => {
     const source = song.sources?.[index] ?? index;
-    return { "data-line": source, "data-marks": marks?.get(source) };
+    const playable = !syncing && Boolean(onLinePlay && syncedLines?.has(source));
+    return {
+      "data-line": source,
+      "data-marks": marks?.get(source),
+      "data-synced": playable ? "" : undefined,
+      title: playable ? "Tap to play from this line" : undefined,
+    };
   };
   const tapLine = (event: MouseEvent) => {
     const line = (event.target as Element).closest<HTMLElement>("[data-line]");

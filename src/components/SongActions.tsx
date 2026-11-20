@@ -112,6 +112,36 @@ export function SongActions({
             <>
               {controls && (
                 <>
+                  {controls.textSize && (
+                    <div className="flex items-center gap-2 px-3 py-1.5 sm:hidden">
+                      <Type className="size-4 text-stone-500" aria-hidden />
+                      <span className="flex-1">Text size</span>
+                      <div
+                        role="group"
+                        aria-label="Text size"
+                        className="flex items-center gap-1 rounded-full bg-stone-100 p-0.5 dark:bg-stone-800"
+                      >
+                        <button
+                          type="button"
+                          onClick={controls.textSize.smaller}
+                          disabled={!controls.textSize.canSmaller}
+                          aria-label="Smaller text"
+                          className="flex size-8 items-center justify-center rounded-full text-xs font-semibold hover:bg-stone-200 disabled:opacity-30 dark:hover:bg-stone-700"
+                        >
+                          A−
+                        </button>
+                        <button
+                          type="button"
+                          onClick={controls.textSize.larger}
+                          disabled={!controls.textSize.canLarger}
+                          aria-label="Larger text"
+                          className="flex size-8 items-center justify-center rounded-full text-base font-semibold hover:bg-stone-200 disabled:opacity-30 dark:hover:bg-stone-700"
+                        >
+                          A+
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <Switch icon={Type} toggle={controls.lyricMode} close={close}>
                     Lyric mode
                   </Switch>

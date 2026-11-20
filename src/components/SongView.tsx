@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  LoaderCircle,
   Pause,
   Play,
   Type,
@@ -20,7 +21,7 @@ import {
 
 import { AudioPlayer, type AudioLink } from "@/components/AudioPlayer";
 import { HeaderTitle } from "@/components/AppHeader";
-import { ChordRail } from "@/components/ChordRail";
+import { ChordRail, ChordStrip } from "@/components/ChordRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { SongSheet } from "@/components/SongSheet";
@@ -34,7 +35,13 @@ import { Popover } from "@/components/Popover";
 import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
 import { saveSongAudio } from "@/lib/audio";
-import { MAX_SYNC_POINTS, readSyncPoints, sortSyncPoints, type SyncPoint } from "@/lib/audioSync";
+import {
+  MAX_SYNC_POINTS,
+  readSyncPoints,
+  sortSyncPoints,
+  timeForLine,
+  type SyncPoint,
+} from "@/lib/audioSync";
 import type { SongRow } from "@/lib/database.types";
 import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
@@ -91,13 +98,20 @@ export interface Toggle {
 
 /** What the song's ⋯ menu controls about how the song is shown and heard. */
 export interface SongViewControls {
+  /** On phones, text size lives here so the bottom toolbar stays on one row. */
+  textSize?: {
+    smaller: () => void;
+    larger: () => void;
+    canSmaller: boolean;
+    canLarger: boolean;
+  };
   /** Lyrics only: no chords, chord diagrams, key or capo. Remembered on the device. */
   lyricMode: Toggle;
-  /** The chord diagrams column; none in lyric mode or for a song without chords. */
+  /** The chord diagrams; none in lyric mode or for a song without chords. */
   chordDiagrams?: Toggle;
   /** The audio player, when the song has audio. */
   audio?: Toggle;
-  /** The band on the line being played, when the audio has sync marks. Remembered on the device. */
+  /** The band on the line being played, when the song has sync marks. Remembered on the device. */
   lineHighlight?: Toggle;
   /** The YouTube player, when the song has a video; disabled offline. */
   youtube?: Toggle & { disabled: boolean };
@@ -123,17 +137,22 @@ export function SongView({
   const openPicker = (kind: "key" | "capo" | "speed", anchor: HTMLElement) =>
     setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
   const [fontStep, setFontStep] = useStoredState("fontStep", 4);
-  const [showChords, setShowChords] = useStoredState("showChords", true);
+  // Phones start with chord diagrams hidden so lyrics start higher up; tablets show the side rail.
+  const [showChords, setShowChords] = useStoredState(
+    "showChords",
+    typeof window === "undefined" || window.innerWidth >= 640,
+  );
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
   const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
   const [listening, setListening] = useState(false);
+  const [youtubeSeek, setYoutubeSeek] = useState<number | null>(null);
   const audioPath = song.audio_path ?? "";
   const [hearing, setHearing] = useState(false);
   const online = useOnline();
-  // The recording, once it's ready to play: the page can follow it.
-  const [audio, setAudio] = useState<AudioLink | null>(null);
+  const [audioLink, setAudioLink] = useState<AudioLink | null>(null);
+  const [youtubeLink, setYoutubeLink] = useState<AudioLink | null>(null);
   const [followAudio, setFollowAudio] = useStoredState("followAudio", true);
   const [highlightLine, setHighlightLine] = useStoredState("highlightLine", true);
   const [marking, setMarking] = useState<Marking | null>(null);
@@ -141,8 +160,14 @@ export function SongView({
   const sheet = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
 
+  // Active recording driving the toolbar and auto-scroll: YouTube while open, otherwise
+  // the song's audio file (unless it failed to load, e.g. offline before caching).
+  const media =
+    (listening && youtubeLink) || (audioLink && audioLink.status !== "error" ? audioLink : null);
+
   // A song's recording is saved on the device the first time the song is opened
-  // online, so it plays at a gig with no connection.
+  // online, so it plays at a gig with no connection. `loadSongAudio` deduplicates
+  // in-flight downloads when `AudioPlayer` is also mounting right now.
   useEffect(() => {
     if (audioPath && online) void saveSongAudio([audioPath]);
   }, [audioPath, online]);
@@ -153,7 +178,7 @@ export function SongView({
     speed,
     useCallback(() => setPlaying(false), [setPlaying]),
   );
-  useAudioFollow(audio, {
+  useAudioFollow(media, {
     scroll: followAudio && !marking,
     // While marking, the marks themselves show on the lines instead.
     highlight: highlightLine && !marking,
@@ -161,33 +186,64 @@ export function SongView({
     sheet,
     marker: highlight,
   });
-  const toggleAudio = audio?.toggle;
+  const toggleMedia = media?.toggle;
   usePedalKeys(
     useCallback(
-      () => (toggleAudio ? toggleAudio() : setPlaying((p) => !p)),
-      [toggleAudio, setPlaying],
+      () => (toggleMedia ? toggleMedia() : setPlaying((p) => !p)),
+      [toggleMedia, setPlaying],
     ),
     onNext,
     onPrevious,
   );
 
-  // With the audio open, the page goes at the audio's pace instead of a set speed.
+  // With a recording active, the page goes at its pace instead of a set speed.
   const linkAudio = useCallback(
     (link: AudioLink | null) => {
-      setAudio(link);
+      setAudioLink(link);
+      if (link && link.status !== "error") setPlaying(false);
+    },
+    [setPlaying],
+  );
+  const linkYouTube = useCallback(
+    (link: AudioLink | null) => {
+      setYoutubeLink(link);
       if (link) setPlaying(false);
     },
     [setPlaying],
   );
+
+  const openAudio = () => {
+    setHearing((open) => {
+      const next = !open;
+      if (next && youtubeLink?.playing) youtubeLink.toggle();
+      if (!next) setMarking(null);
+      return next;
+    });
+  };
   const closeAudio = () => {
     // A song with marks keeps its audio loaded for the toolbar: closing still stops it.
-    if (audio?.playing) audio.toggle();
+    if (audioLink?.playing) audioLink.toggle();
     setHearing(false);
     setMarking(null);
   };
+  const openYouTube = () => {
+    setYoutubeSeek(null);
+    setListening((open) => {
+      const next = !open;
+      if (next && audioLink?.playing) audioLink.toggle();
+      if (!next && !audioPath) setMarking(null);
+      return next;
+    });
+  };
+  const closeYouTube = () => {
+    setListening(false);
+    setYoutubeSeek(null);
+    if (!audioPath) setMarking(null);
+  };
+
   const startMarking = () => {
-    if (!audio) return;
-    const from = audio.player.currentTime;
+    if (!media?.player) return;
+    const from = media.player.currentTime;
     setMarking({
       from,
       kept: syncPoints.filter((p) => p.t < from - 0.05),
@@ -197,8 +253,8 @@ export function SongView({
     });
   };
   const markLine = (line: number) => {
-    if (!audio) return;
-    const t = audio.player.currentTime;
+    if (!media?.player) return;
+    const t = media.player.currentTime;
     setMarking((m) => m && { ...m, added: [...m.added, { t, line }], error: "" });
   };
   const marked = useMemo(
@@ -244,21 +300,76 @@ export function SongView({
   // The key the song sounds in, whatever the capo.
   const key = originalKey && transposeChord(originalKey, transpose);
 
+  // Maps each visible line back to the sync points that trigger it. In lyric mode, a
+  // mark placed on a chord-only intro row attaches to the next visible line.
+  const syncedLineTargets = useMemo(() => {
+    const map = new Map<number, SyncPoint[]>();
+    if (syncPoints.length === 0) return map;
+    const visibleSources = shown.lines.map((_, i) => shown.sources?.[i] ?? i);
+    for (const point of syncPoints) {
+      const target = visibleSources.find((s) => s >= point.line);
+      if (target === undefined) continue;
+      const list = map.get(target) ?? [];
+      list.push({ t: point.t, line: target });
+      map.set(target, list);
+    }
+    return map;
+  }, [shown, syncPoints]);
+
+  const syncedLines = useMemo(() => new Set(syncedLineTargets.keys()), [syncedLineTargets]);
+  const canPlayLines =
+    !marking &&
+    syncedLines.size > 0 &&
+    (Boolean(media) || (!audioPath && Boolean(video) && online));
+
+  const playFromLine = useCallback(
+    (line: number) => {
+      const candidates = syncedLineTargets.get(line);
+      if (!candidates) return;
+      const t = timeForLine(
+        line,
+        candidates,
+        media?.player?.currentTime ?? 0,
+        media?.playing ?? false,
+      );
+      if (t === null) return;
+      if (media) {
+        media.playFrom(t);
+      } else if (!audioPath && video && online) {
+        setYoutubeSeek(t);
+        setListening(true);
+      }
+    },
+    [syncedLineTargets, media, audioPath, video, online],
+  );
+
+  const smallerText = useCallback(() => setFontStep((s) => Math.max(0, s - 1)), [setFontStep]);
+  const largerText = useCallback(
+    () => setFontStep((s) => Math.min(FONT_SIZES.length - 1, s + 1)),
+    [setFontStep],
+  );
+
+  const hasSyncedMedia = Boolean(audioPath || video) && syncPoints.length > 0;
   const controls: SongViewControls = {
+    textSize: {
+      smaller: smallerText,
+      larger: largerText,
+      canSmaller: fontStep > 0,
+      canLarger: fontStep < FONT_SIZES.length - 1,
+    },
     lyricMode: { on: lyricsOnlyOn, toggle: () => setLyricsOnly((on) => !on) },
     ...(!lyricsOnlyOn &&
       chords.length > 0 && {
         chordDiagrams: { on: showChords, toggle: () => setShowChords((on) => !on) },
       }),
-    ...(audioPath && { audio: { on: hearing, toggle: () => setHearing((on) => !on) } }),
-    ...(audioPath &&
-      syncPoints.length > 0 && {
-        lineHighlight: { on: highlightLine, toggle: () => setHighlightLine((on) => !on) },
-      }),
+    ...(audioPath && { audio: { on: hearing, toggle: openAudio } }),
+    ...(hasSyncedMedia && {
+      lineHighlight: { on: highlightLine, toggle: () => setHighlightLine((on) => !on) },
+    }),
     ...(video && {
       youtube: {
         on: listening,
-        toggle: () => setListening((on) => !on),
+        toggle: openYouTube,
         disabled: !online && !listening,
       },
     }),
@@ -288,20 +399,29 @@ export function SongView({
         <IntroBadge intro={song.intro} />
       </div>
 
+      {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordStrip chords={chords} />}
+
       <div className="mx-auto flex max-w-6xl items-start gap-3 pr-3">
         <main
-          className="min-w-0 flex-1 pl-5"
+          className="min-w-0 flex-1 pl-5 [overflow-anchor:none]"
           style={{ fontSize: FONT_SIZES[fontStep] ?? FONT_SIZES[4] }}
         >
           {/* isolate: the highlight sits behind the lines without going behind the page. */}
-          <div ref={sheet} className="relative isolate">
+          <div ref={sheet} className="relative isolate [overflow-anchor:none]">
             {/* The line being played in the audio; useAudioFollow moves it. */}
             <div
               ref={highlight}
               aria-hidden
-              className="pointer-events-none absolute -inset-x-2.5 top-0 -z-10 rounded-lg bg-amber-500/15 opacity-0 transition-[transform,height,opacity] duration-300 ease-out motion-reduce:transition-none dark:bg-amber-400/15"
+              className="pointer-events-none absolute -inset-x-2.5 top-0 -z-10 rounded-lg bg-amber-500/15 opacity-0 transition-[transform,height,opacity] duration-300 ease-out [overflow-anchor:none] motion-reduce:transition-none dark:bg-amber-400/15"
             />
-            <SongSheet song={shown} {...(marking && { onLineTap: markLine, marks: markTimes })} />
+            <SongSheet
+              song={shown}
+              {...(marking
+                ? { onLineTap: markLine, marks: markTimes }
+                : canPlayLines
+                  ? { syncedLines, onLinePlay: playFromLine }
+                  : undefined)}
+            />
           </div>
           {footer}
         </main>
@@ -309,8 +429,11 @@ export function SongView({
         {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordRail chords={chords} />}
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-2 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+      <nav
+        data-song-toolbar
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 backdrop-blur dark:border-stone-800 dark:bg-stone-950/95"
+      >
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-1.5 px-2 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:gap-2 sm:px-3">
           {!lyricsOnlyOn && (
             <>
               <Pill label="Key">
@@ -319,18 +442,24 @@ export function SongView({
                   open={picker?.kind === "key"}
                   onClick={(e) => openPicker("key", e.currentTarget)}
                   label={key ? `Key ${key}, change key` : "Change key"}
+                  className="px-2.5 sm:px-3"
                 >
                   {key ? (
                     <>
-                      <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
                         Key:
                       </span>
                       <span className="text-chord">{key}</span>
                     </>
                   ) : (
-                    <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
-                      Transpose
-                    </span>
+                    <>
+                      <span className="text-sm font-normal text-stone-600 sm:hidden dark:text-stone-300">
+                        Key
+                      </span>
+                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
+                        Transpose
+                      </span>
+                    </>
                   )}
                   {transpose !== 0 && (
                     <span className="text-xs text-stone-600 tabular-nums dark:text-stone-300">
@@ -346,49 +475,59 @@ export function SongView({
                   label={
                     capo > 0 ? `Capo on the ${ordinalFret(capo)} fret, change capo` : "Add capo"
                   }
+                  className="px-2.5 sm:px-3"
                 >
                   {capo > 0 ? (
                     <>
-                      <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
                         Capo:
                       </span>
-                      <span className="text-amber-700 dark:text-amber-400">
+                      <span className="text-amber-700 sm:hidden dark:text-amber-400">
+                        Capo {capo}
+                      </span>
+                      <span className="hidden text-amber-700 sm:inline dark:text-amber-400">
                         {ordinalFret(capo)} fret
                       </span>
                     </>
                   ) : (
-                    <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
-                      No capo
-                    </span>
+                    <>
+                      <span className="text-sm font-normal text-stone-600 sm:hidden dark:text-stone-300">
+                        Capo
+                      </span>
+                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
+                        No capo
+                      </span>
+                    </>
                   )}
                 </PickerButton>
               </Pill>
             </>
           )}
 
-          <Pill label="Text size">
+          <Pill label="Text size" className="hidden sm:flex">
             <TextButton
               label="Smaller text"
-              onClick={() => setFontStep((s) => Math.max(0, s - 1))}
+              onClick={smallerText}
               disabled={fontStep === 0}
               className="text-sm"
             />
             <TextButton
               label="Larger text"
-              onClick={() => setFontStep((s) => Math.min(FONT_SIZES.length - 1, s + 1))}
+              onClick={largerText}
               disabled={fontStep === FONT_SIZES.length - 1}
               className="text-xl"
             />
           </Pill>
 
-          {audio ? (
-            // The audio sets the pace: play it here, and choose whether the page follows.
+          {media ? (
+            // The recording sets the pace: play it here, and choose whether the page follows.
             <Pill label="Audio">
               <IconButton
-                icon={audio.playing ? Pause : Play}
-                label={audio.playing ? "Pause audio" : "Play audio"}
-                onClick={audio.toggle}
-                active={audio.playing}
+                icon={media.status === "loading" ? LoaderCircle : media.playing ? Pause : Play}
+                spin={media.status === "loading"}
+                label={media.playing ? "Pause audio" : "Play audio"}
+                onClick={media.toggle}
+                active={media.playing}
               />
               <button
                 type="button"
@@ -399,7 +538,7 @@ export function SongView({
                     ? "The page scrolls with the audio; tap to stop"
                     : "Scroll the page with the audio"
                 }
-                className="flex h-10 items-center justify-center gap-1.5 rounded-full pr-2.5 pl-1.5 text-sm font-semibold whitespace-nowrap hover:bg-stone-200 dark:hover:bg-stone-800"
+                className="flex h-10 items-center justify-center gap-1.5 rounded-full pr-2 pl-1.5 text-sm font-semibold whitespace-nowrap hover:bg-stone-200 sm:pr-2.5 dark:hover:bg-stone-800"
               >
                 <AudioLines
                   className={`size-4 ${followAudio ? "text-amber-600 dark:text-amber-400" : "text-stone-400"}`}
@@ -408,14 +547,17 @@ export function SongView({
                 <span
                   className={followAudio ? "" : "font-normal text-stone-600 dark:text-stone-300"}
                 >
-                  {followAudio ? "Following audio" : "Not following"}
+                  <span className="sm:hidden">{followAudio ? "Follow" : "Off"}</span>
+                  <span className="hidden sm:inline">
+                    {followAudio ? "Following audio" : "Not following"}
+                  </span>
                 </span>
               </button>
               {/* Silent, the page still keeps the recording's time: play along without it. */}
               <IconButton
-                icon={audio.muted ? VolumeX : Volume2}
-                label={audio.muted ? "Turn the audio's sound on" : "Play without sound"}
-                onClick={audio.toggleMute}
+                icon={media.muted ? VolumeX : Volume2}
+                label={media.muted ? "Turn the audio's sound on" : "Play without sound"}
+                onClick={media.toggleMute}
               />
             </Pill>
           ) : (
@@ -431,9 +573,9 @@ export function SongView({
                 onClick={(e) => openPicker("speed", e.currentTarget)}
                 label={`Scroll speed ${speed}, change speed`}
                 // The play button's own padding already spaces it from the text.
-                className="pr-3.5 pl-1.5"
+                className="pr-3 pl-1.5 sm:pr-3.5"
               >
-                <span className="text-sm font-normal text-stone-600 dark:text-stone-300">
+                <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
                   Speed:
                 </span>
                 <span className="tabular-nums">{speed}</span>
@@ -464,7 +606,7 @@ export function SongView({
               <SyncControls
                 marks={syncPoints.length}
                 marking={marking}
-                ready={Boolean(audio)}
+                ready={Boolean(audioLink?.player)}
                 onStart={startMarking}
                 onUndo={() =>
                   setMarking((m) => m && { ...m, added: m.added.slice(0, -1), error: "" })
@@ -477,7 +619,30 @@ export function SongView({
         />
       )}
       {video && listening && (
-        <YouTubePlayer video={video} title={song.title} onClose={() => setListening(false)} />
+        <YouTubePlayer
+          video={video}
+          title={song.title}
+          initialSeek={youtubeSeek}
+          onClose={closeYouTube}
+          onLink={linkYouTube}
+          footer={
+            onSyncSave &&
+            !audioPath && (
+              <SyncControls
+                dark
+                marks={syncPoints.length}
+                marking={marking}
+                ready={Boolean(youtubeLink?.player)}
+                onStart={startMarking}
+                onUndo={() =>
+                  setMarking((m) => m && { ...m, added: m.added.slice(0, -1), error: "" })
+                }
+                onCancel={() => setMarking(null)}
+                onSave={saveMarking}
+              />
+            )
+          }
+        />
       )}
 
       {picker?.kind === "key" && (
@@ -513,13 +678,14 @@ export function SongView({
 }
 
 /**
- * The bottom of the audio window, for the song's owner: how the page is synced to
- * the audio, and marking lines to sync it.
+ * The bottom of the audio or YouTube window, for the song's owner: how the page is
+ * synced to the recording, and marking lines to sync it.
  */
 function SyncControls({
   marks,
   marking,
   ready,
+  dark = false,
   onStart,
   onUndo,
   onCancel,
@@ -528,18 +694,22 @@ function SyncControls({
   marks: number;
   marking: Marking | null;
   ready: boolean;
+  dark?: boolean;
   onStart: () => void;
   onUndo: () => void;
   onCancel: () => void;
   onSave: () => void;
 }) {
-  const textButton =
-    "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
+  const border = dark ? "border-stone-800" : "border-stone-200 dark:border-stone-800";
+  const muted = dark ? "text-stone-400" : "text-stone-500";
+  const textButton = dark
+    ? "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-300 hover:bg-stone-800 disabled:opacity-40"
+    : "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
 
   if (!marking)
     return (
-      <div className="mt-2 flex items-center gap-2 border-t border-stone-200 pt-2 dark:border-stone-800">
-        <p className="min-w-0 flex-1 text-sm text-stone-500">
+      <div className={`mt-2 flex items-center gap-2 border-t ${border} pt-2`}>
+        <p className={`min-w-0 flex-1 text-sm ${muted}`}>
           {marks > 0
             ? `Page synced at ${marks} ${marks === 1 ? "line" : "lines"}`
             : "Page not synced yet: it scrolls evenly"}
@@ -552,10 +722,10 @@ function SyncControls({
 
   const count = marking.added.length;
   return (
-    <div className="mt-2 border-t border-stone-200 pt-2 dark:border-stone-800">
+    <div className={`mt-2 border-t ${border} pt-2`}>
       <p className="text-sm">
         <span className="font-semibold">Tap each line as the audio reaches it.</span>{" "}
-        <span className="text-stone-500">
+        <span className={muted}>
           {marking.from > 0.5
             ? `Marks from ${clock(marking.from)} on are replaced.`
             : "Marks made before are replaced."}{" "}
@@ -635,12 +805,20 @@ function usePedalKeys(togglePlaying: () => void, onNext?: () => void, onPrevious
 }
 
 /** A set of related toolbar controls, drawn as one rounded pill. */
-function Pill({ label, children }: { label: string; children: ReactNode }) {
+function Pill({
+  label,
+  className = "flex",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="flex h-12 items-center rounded-full bg-stone-100 px-1 dark:bg-stone-900"
+      className={`h-12 items-center rounded-full bg-stone-100 px-1 dark:bg-stone-900 ${className}`}
     >
       {children}
     </div>
@@ -652,11 +830,13 @@ function IconButton({
   label,
   onClick,
   active = false,
+  spin = false,
 }: {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
   active?: boolean;
+  spin?: boolean;
 }) {
   return (
     <button
@@ -670,7 +850,7 @@ function IconButton({
           : "text-stone-700 hover:bg-stone-200 active:bg-stone-300 dark:text-stone-300 dark:hover:bg-stone-800 dark:active:bg-stone-700"
       }`}
     >
-      <Icon className="size-6" aria-hidden />
+      <Icon className={`size-6 ${spin ? "animate-spin" : ""}`} aria-hidden />
     </button>
   );
 }

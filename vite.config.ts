@@ -14,6 +14,7 @@ export default defineConfig({
     // come from the React Query cache kept in the browser (see main.tsx).
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: null,
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       manifest: {
         name: "Seven Chords",

@@ -17,6 +17,30 @@ export interface SyncPoint {
   line: number;
 }
 
+/** Any recording whose position can be read and moved: an audio file or a YouTube video. */
+export interface TimedPlayer {
+  readonly duration: number;
+  readonly isPlaying: boolean;
+  readonly currentTime: number;
+  play(): void;
+  pause(): void;
+  seek(seconds: number): void;
+}
+
+/** The song's recording, for the song screen to follow and to control from the toolbar. */
+export interface AudioLink {
+  status: "loading" | "ready" | "error";
+  error?: string;
+  player: TimedPlayer | null;
+  playing: boolean;
+  toggle: () => void;
+  /** Jumps to `seconds` and starts playing (or queues it while still loading). */
+  playFrom: (seconds: number) => void;
+  /** Silent: the recording's volume at 0. The page still follows along. */
+  muted: boolean;
+  toggleMute: () => void;
+}
+
 /** The database's own limit on marks per song. */
 export const MAX_SYNC_POINTS = 500;
 
@@ -78,6 +102,26 @@ export function syncedPosition(
     return from.y + ((to.y - from.y) * (time - from.t)) / (to.t - from.t);
   }
   return stops.at(-1)!.y;
+}
+
+/**
+ * The recording time (`t` in seconds) to start from when a marked `line` is tapped,
+ * or null if that line has no mark. When the same written line was marked more than
+ * once (a repeated chorus written once), tapping it again while playing near one of
+ * its marks steps to the next occurrence, wrapping back to the first.
+ */
+export function timeForLine(
+  line: number,
+  points: SyncPoint[],
+  currentTime = 0,
+  playing = false,
+): number | null {
+  const matches = points.filter((p) => p.line === line);
+  if (matches.length === 0) return null;
+  if (matches.length === 1 || !playing) return matches[0].t;
+  const nearCurrent = matches.findIndex((p) => Math.abs(currentTime - p.t) < 5);
+  if (nearCurrent === -1) return matches[0].t;
+  return matches[(nearCurrent + 1) % matches.length].t;
 }
 
 /**

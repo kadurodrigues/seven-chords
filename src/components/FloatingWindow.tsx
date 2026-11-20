@@ -13,8 +13,14 @@ import { createPortal } from "react-dom";
 import { useStoredState } from "@/hooks/useStoredState";
 
 const MARGIN = 8;
-/** Clear of the song toolbar at the bottom of the screen. */
+/** Fallback room left clear for the song toolbar at the bottom of the screen. */
 const BOTTOM_CLEARANCE = 88;
+
+function toolbarClearance(): number {
+  const toolbar = document.querySelector<HTMLElement>("[data-song-toolbar]");
+  if (!toolbar) return BOTTOM_CLEARANCE;
+  return Math.max(BOTTOM_CLEARANCE, window.innerHeight - toolbar.getBoundingClientRect().top + 12);
+}
 
 interface Position {
   x: number;
@@ -94,7 +100,7 @@ export function FloatingWindow({
       clamp(
         openAt.current ?? {
           x: window.innerWidth - box.width - 16,
-          y: window.innerHeight - box.height - BOTTOM_CLEARANCE,
+          y: window.innerHeight - box.height - toolbarClearance(),
         },
       ),
     );

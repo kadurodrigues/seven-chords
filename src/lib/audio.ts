@@ -66,14 +66,26 @@ export async function songAudioPaths(userId: string, songId: string): Promise<st
   return (data ?? []).map((file) => `${folder}/${file.name}`);
 }
 
+/** In-flight downloads by storage path, so concurrent callers share one request. */
+const downloads = new Map<string, Promise<Blob>>();
+
 /** The recording, from this device when it's been saved here, otherwise downloaded (and saved). */
 export async function loadSongAudio(path: string): Promise<Blob> {
   const saved = await open().then((cache) => cache?.match(cacheUrl(path)));
   if (saved) return saved.blob();
-  const { data, error } = await supabase.storage.from(BUCKET).download(path);
-  if (error) throw error;
-  await keep(path, data);
-  return data;
+  let pending = downloads.get(path);
+  if (!pending) {
+    pending = (async () => {
+      const { data, error } = await supabase.storage.from(BUCKET).download(path);
+      if (error) throw error;
+      await keep(path, data);
+      return data;
+    })().finally(() => {
+      downloads.delete(path);
+    });
+    downloads.set(path, pending);
+  }
+  return pending;
 }
 
 /** Whether the recording is saved on this device, so it plays offline. */

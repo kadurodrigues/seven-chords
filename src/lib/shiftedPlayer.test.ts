@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { ShiftedPlayer } from "./shiftedPlayer";
+import { RecordingPlayer, ShiftedPlayer } from "./shiftedPlayer";
 
 const RATE = 44100;
 const BLOCK = 4096;
@@ -99,5 +99,123 @@ describe("ShiftedPlayer", () => {
     expect(ended).toBe(1);
     expect(player.isPlaying).toBe(false);
     expect(player.currentTime).toBe(0);
+  });
+
+  test("reports paused state when AudioContext is interrupted mid-playback", () => {
+    const listeners = new Set<() => void>();
+    const base = fakeContext();
+    let state: AudioContextState = "running";
+    Object.defineProperty(base.context, "state", { get: () => state });
+    Object.assign(base.context, {
+      addEventListener: (_type: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_type: string, fn: () => void) => listeners.delete(fn),
+    });
+    const changes: boolean[] = [];
+    const player = new ShiftedPlayer(
+      base.context,
+      tone(440, 2),
+      () => undefined,
+      (p) => changes.push(p),
+    );
+    player.play();
+    expect(player.isPlaying).toBe(true);
+
+    state = "suspended";
+    for (const fn of listeners) fn();
+    expect(player.isPlaying).toBe(false);
+    expect(base.isConnected()).toBe(false);
+    expect(changes).toEqual([false]);
+  });
+});
+
+describe("RecordingPlayer", () => {
+  test("plays through native Audio at 0 semitones and switches to ShiftedPlayer when transposed", async () => {
+    const originalAudio = globalThis.Audio;
+    const originalAudioContext = globalThis.AudioContext;
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+
+    let decodeCalls = 0;
+    const mediaListeners = new Map<string, Set<() => void>>();
+    const fakeElement = {
+      preload: "",
+      src: "",
+      duration: 120,
+      currentTime: 0,
+      volume: 1,
+      muted: false,
+      paused: true,
+      ended: false,
+      setAttribute: () => undefined,
+      removeAttribute: () => undefined,
+      load: () => undefined,
+      addEventListener: (type: string, fn: () => void) => {
+        if (!mediaListeners.has(type)) mediaListeners.set(type, new Set());
+        mediaListeners.get(type)!.add(fn);
+        if (type === "loadedmetadata") queueMicrotask(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        mediaListeners.get(type)?.delete(fn);
+      },
+      play: async () => {
+        fakeElement.paused = false;
+      },
+      pause: () => {
+        fakeElement.paused = true;
+      },
+    };
+
+    const fake = fakeContext();
+    Object.assign(fake.context, {
+      state: "running",
+      close: async () => undefined,
+      decodeAudioData: async () => {
+        decodeCalls++;
+        return tone(440, 120);
+      },
+    });
+
+    globalThis.Audio = function () {
+      return fakeElement;
+    } as unknown as typeof Audio;
+    globalThis.AudioContext = function () {
+      return fake.context;
+    } as unknown as typeof AudioContext;
+    URL.createObjectURL = () => "blob:test-song";
+    URL.revokeObjectURL = () => undefined;
+
+    try {
+      const player = await RecordingPlayer.create(new Blob(["mp3"]), 0, {
+        onEnd: () => undefined,
+      });
+      // At 0 semitones, ready immediately without decoding the full buffer.
+      expect(decodeCalls).toBe(0);
+      expect(player.duration).toBe(120);
+
+      player.volume = 0;
+      expect(fakeElement.muted).toBe(true);
+      player.volume = 0.8;
+      expect(fakeElement.muted).toBe(false);
+
+      player.seek(32);
+      player.play();
+      expect(fakeElement.paused).toBe(false);
+      expect(player.currentTime).toBe(32);
+
+      // Shifting pitch lazily decodes once and resumes from 32 s.
+      player.semitones = 2;
+      await new Promise((r) => setTimeout(r, 10));
+      expect(decodeCalls).toBe(1);
+      expect(fakeElement.paused).toBe(true);
+      expect(fake.isConnected()).toBe(true);
+      expect(player.currentTime).toBeCloseTo(32, 1);
+
+      player.destroy();
+    } finally {
+      globalThis.Audio = originalAudio;
+      globalThis.AudioContext = originalAudioContext;
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
   });
 });

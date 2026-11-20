@@ -1,9 +1,8 @@
-import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
 import { QueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 
 import "./index.css";
 import { AppLayout } from "./components/AppHeader";
@@ -18,10 +17,13 @@ import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
 import { SongPage } from "./pages/SongPage";
 import { clearSongAudio, pruneSongAudio } from "./lib/audio";
-import { deviceStorage } from "./lib/borrowedDevice";
+import { applyPendingUpdateIfIdle, initServiceWorkerUpdates } from "./lib/pwaUpdate";
+import { libraryPersister } from "./lib/queryPersister";
 import { useSongs } from "./lib/songs";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+initServiceWorkerUpdates();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -39,16 +41,13 @@ const queryClient = new QueryClient({
   },
 });
 
-// The cache is kept in this browser, so songs open even with no connection; on a
-// borrowed device, only until the browser closes.
-const persister = createSyncStoragePersister({ storage: deviceStorage, key: "seven-chords" });
-
 /** Signing out forgets this device's copy of the library, recordings included. */
 function ClearCacheOnSignOut() {
   const { status } = useAuth();
   useEffect(() => {
     if (status !== "signed-out") return;
     queryClient.clear();
+    void libraryPersister.removeClient();
     void clearSongAudio();
   }, [status]);
   return status === "signed-in" ? <PruneSongAudio /> : null;
@@ -66,15 +65,25 @@ function PruneSongAudio() {
   return null;
 }
 
+/** Reloads into a newly installed service worker once the user leaves a song or editor. */
+function ApplyUpdateOnIdleRoute() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    applyPendingUpdateIfIdle(pathname);
+  }, [pathname]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: 4 * WEEK }}
+      persistOptions={{ persister: libraryPersister, maxAge: 4 * WEEK }}
     >
       <AuthProvider>
         <ClearCacheOnSignOut />
         <BrowserRouter>
+          <ApplyUpdateOnIdleRoute />
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/auth/confirm" element={<AuthConfirm />} />
