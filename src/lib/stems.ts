@@ -1,8 +1,9 @@
-// Experimental Demucs rehearsal stems attached to a song. Four parts from
-// htdemucs_6s: vocals, drums, bass, guitar. Paths point into the song-audio
-// bucket; an empty / missing key means that stem isn't uploaded yet.
+// Experimental Demucs rehearsal stems attached to a song: the six parts from
+// htdemucs_6s. All six together add back up to the full recording, so piano and
+// other matter even for players who never solo them. Paths point into the
+// song-audio bucket; an empty / missing key means that stem isn't uploaded yet.
 
-export const AUDIO_STEM_IDS = ["vocals", "drums", "bass", "guitar"] as const;
+export const AUDIO_STEM_IDS = ["vocals", "drums", "bass", "guitar", "piano", "other"] as const;
 
 export type AudioStemId = (typeof AUDIO_STEM_IDS)[number];
 
@@ -14,6 +15,8 @@ export const AUDIO_STEM_LABELS: Record<AudioStemId, string> = {
   drums: "Drums",
   bass: "Bass",
   guitar: "Guitar",
+  piano: "Piano",
+  other: "Other",
 };
 
 /** Reads stem paths from the database column, ignoring anything malformed. */
@@ -39,7 +42,7 @@ export function hasAudioStems(stems: AudioStems): boolean {
 
 /**
  * Guess which stem a Demucs output file is from its name (e.g. guitar.mp3,
- * 01-song_vocals.mp3). Piano/other are ignored — the mixer only uses four stems.
+ * 01-song_vocals.mp3).
  */
 export function stemIdFromFileName(name: string): AudioStemId | null {
   const base = name
@@ -47,7 +50,8 @@ export function stemIdFromFileName(name: string): AudioStemId | null {
     .replace(/^.*[/\\]/, "")
     .replace(/\.[a-z0-9]+$/, "");
   const exact = AUDIO_STEM_IDS.find(
-    (id) => base === id || base.endsWith(`-${id}`) || base.endsWith(`_${id}`) || base.endsWith(`.${id}`),
+    (id) =>
+      base === id || base.endsWith(`-${id}`) || base.endsWith(`_${id}`) || base.endsWith(`.${id}`),
   );
   if (exact) return exact;
   // Prefer longer ids first so "guitar" wins over a stray "tar" etc.

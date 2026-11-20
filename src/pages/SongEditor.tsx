@@ -771,7 +771,7 @@ function StemFields({ song }: { song: Song }) {
     if (matched.length) notes.push(`Uploading ${matched.join(", ")}.`);
     if (unmatched.length)
       notes.push(
-        `Skipped ${unmatched.join(", ")} — need vocals / drums / bass / guitar in the filename (piano and other are ignored).`,
+        `Skipped ${unmatched.join(", ")} — the filename needs vocals, drums, bass, guitar, piano or other.`,
       );
     if (files.length > 1 && matched.length <= 1)
       notes.push("Tip: in the file dialog, ⌘-click (Mac) or Ctrl-click to select several files.");
@@ -786,9 +786,7 @@ function StemFields({ song }: { song: Song }) {
   return (
     <div
       className={`mt-4 rounded-3xl border border-dashed p-4 dark:border-stone-700 ${
-        dragging
-          ? "border-amber-500 bg-amber-50/60 dark:bg-amber-500/10"
-          : "border-stone-300"
+        dragging ? "border-amber-500 bg-amber-50/60 dark:bg-amber-500/10" : "border-stone-300"
       }`}
       onDragEnter={(e) => {
         e.preventDefault();
@@ -814,9 +812,9 @@ function StemFields({ song }: { song: Song }) {
               Stems <span className="font-normal text-stone-500">(experimental)</span>
             </p>
             <p className="mt-0.5 text-sm text-stone-500">
-              Drop Demucs <span className="font-medium">htdemucs_6s</span> files here, or add
-              several at once (⌘-click to multi-select: vocals, drums, bass, guitar). Each row also
-              takes one file. Saves immediately.
+              Drop Demucs <span className="font-medium">htdemucs_6s</span> files here, or add all
+              six at once (⌘-click to multi-select). Add piano and other too, or the mix will be
+              missing parts. Each row also takes one file. Saves immediately.
             </p>
           </div>
         </div>
@@ -837,7 +835,7 @@ function StemFields({ song }: { song: Song }) {
           disabled={busy !== null}
           onClick={() => manyInput.current?.click()}
           className={smallButton}
-          title="Select vocals.mp3, drums.mp3, bass.mp3 and guitar.mp3 together"
+          title="Select all six Demucs files together (vocals, drums, bass, guitar, piano, other)"
         >
           <Upload className="size-4" aria-hidden />
           {busy === "all" ? "Uploading…" : "Add several"}

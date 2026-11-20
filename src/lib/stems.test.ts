@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { audioStemPaths, hasAudioStems, readAudioStems, stemIdFromFileName } from "./stems";
 
 describe("readAudioStems", () => {
-  it("keeps the four known path keys", () => {
+  it("keeps the six htdemucs_6s path keys and drops unknown ones", () => {
     expect(
       readAudioStems({
         vocals: "a/vocals.mp3",
@@ -11,12 +11,16 @@ describe("readAudioStems", () => {
         bass: "a/bass.mp3",
         guitar: "a/guitar.mp3",
         piano: "a/piano.mp3",
+        other: "a/other.mp3",
+        synth: "a/synth.mp3",
       }),
     ).toEqual({
       vocals: "a/vocals.mp3",
       drums: "a/drums.mp3",
       bass: "a/bass.mp3",
       guitar: "a/guitar.mp3",
+      piano: "a/piano.mp3",
+      other: "a/other.mp3",
     });
   });
 
@@ -54,8 +58,14 @@ describe("stemIdFromFileName", () => {
     expect(stemIdFromFileName("bass.wav")).toBe("bass");
   });
 
-  it("ignores piano and other", () => {
-    expect(stemIdFromFileName("piano.mp3")).toBeNull();
-    expect(stemIdFromFileName("other.mp3")).toBeNull();
+  it("matches piano and other", () => {
+    expect(stemIdFromFileName("piano.mp3")).toBe("piano");
+    expect(stemIdFromFileName("other.mp3")).toBe("other");
+    expect(stemIdFromFileName("song_other.mp3")).toBe("other");
+  });
+
+  it("doesn't mistake words that contain a stem name", () => {
+    expect(stemIdFromFileName("brother.mp3")).toBeNull();
+    expect(stemIdFromFileName("another-take.mp3")).toBeNull();
   });
 });

@@ -62,8 +62,8 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 ### 1. Data & storage
 
 - Migration: [`supabase/migrations/20261120000000_song_audio_stems.sql`](../supabase/migrations/20261120000000_song_audio_stems.sql)
-  - Column `songs.audio_stems` (`jsonb`), keys: `vocals` | `drums` | `bass` | `guitar` → storage paths
-  - Validated by `public.audio_stems_ok(...)`
+  - Column `songs.audio_stems` (`jsonb`), keys: `vocals` | `drums` | `bass` | `guitar` | `piano` | `other` → storage paths
+  - Validated by `public.audio_stems_ok(...)`; widened to all six 6s stems in [`20261120010000_song_audio_stems_6s.sql`](../supabase/migrations/20261120010000_song_audio_stems_6s.sql). All six are needed for the mixer to play the full song — leaving piano/other out drops keys, pads and synths even with nothing muted
 - Files live in the existing private **`song-audio`** bucket:  
   `{userId}/{songId}/stem-{stem}-{uuid}.mp3`
 - Helpers: [`src/lib/stems.ts`](../src/lib/stems.ts), [`uploadSongStem`](../src/lib/audio.ts), [`useSetSongStems`](../src/lib/songs.ts)
@@ -73,14 +73,16 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 
 - On an **existing** song only (needs a song id): **Stems (experimental)** under the Audio field in [`SongEditor.tsx`](../src/pages/SongEditor.tsx)
 - Per-stem Choose / Replace / Remove
-- **Add several** (⌘-click multi-select) or drag-and-drop; filenames like `vocals.mp3`, `drums.mp3`, `bass.mp3`, `guitar.mp3` (Demucs defaults). Piano/other skipped
+- **Add several** (⌘-click multi-select) or drag-and-drop; Demucs default filenames (`vocals.mp3`, `drums.mp3`, `bass.mp3`, `guitar.mp3`, `piano.mp3`, `other.mp3`)
 - Uploads save immediately (not deferred to “Save song”)
 
 ### 3. Playback engine
 
 - [`src/lib/stemMixer.ts`](../src/lib/stemMixer.ts): synced multi-stem player
 - Mute/solo via **Web Audio GainNodes** (elements keep advancing — fixed mute/unmute desync)
-- Periodic drift sync; “band without me” (mute guitar — one-tap preset for the guitarist case; any stem can be muted/soloed the same way); mix-bus pitch via SoundTouch when semitones ≠ 0
+- Periodic drift sync with a 60 ms tolerance; only stems past it are re-seeked (each seek is an audible dropout), and mute/solo no longer forces a seek on every stem
+- “Band without me” mutes the stem picked in **I play** (remembered per device, defaults to guitar)
+- Mix-bus pitch via SoundTouch when semitones ≠ 0
 
 ### 4. Floating mixer UI
 
@@ -90,7 +92,7 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 
 ### How to try (manual path)
 
-1. Run the `audio_stems` migration in Supabase (if not already)
+1. Run both `audio_stems` migrations in Supabase (if not already)
 2. Save a song, then Edit → upload `htdemucs_6s` stems
 3. Open the song → ⋯ → **Stems**
 

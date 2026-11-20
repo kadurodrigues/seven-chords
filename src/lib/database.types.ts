@@ -27,10 +27,10 @@ export type SongRow = {
   /** Marks syncing the page to the recording (see lib/audioSync); empty when there are none. */
   audio_sync: { t: number; line: number }[];
   /**
-   * Experimental Demucs stems in the song-audio bucket (vocals/drums/bass/guitar
-   * paths). Empty object when none are attached.
+   * Experimental Demucs stems in the song-audio bucket (htdemucs_6s: vocals, drums,
+   * bass, guitar, piano, other). Empty object when none are attached.
    */
-  audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar", string>>;
+  audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar" | "piano" | "other", string>>;
   created_at: string;
   updated_at: string;
 };

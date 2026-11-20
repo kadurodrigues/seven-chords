@@ -369,7 +369,7 @@ describe("invite-only sign-up", () => {
 });
 
 describe("song audio stems", () => {
-  test("audio_stems accepts the four stem paths and rejects others", async () => {
+  test("audio_stems accepts the six htdemucs_6s stem paths and rejects others", async () => {
     const id = "99999999-9999-9999-9999-999999999990";
     await as(A, "insert into public.songs (id, title) values ($1, 'Stems')", [id]);
     await as(
@@ -377,8 +377,15 @@ describe("song audio stems", () => {
       `update public.songs set audio_stems = '{"vocals":"a/v.mp3","guitar":"a/g.mp3"}'::jsonb where id = $1`,
       [id],
     );
+    await as(
+      A,
+      `update public.songs set audio_stems = '{"piano":"a/p.mp3","other":"a/o.mp3"}'::jsonb where id = $1`,
+      [id],
+    );
     await expect(
-      as(A, `update public.songs set audio_stems = '{"piano":"a/p.mp3"}'::jsonb where id = $1`, [id]),
+      as(A, `update public.songs set audio_stems = '{"synth":"a/s.mp3"}'::jsonb where id = $1`, [
+        id,
+      ]),
     ).rejects.toThrow(/audio_stems|check/i);
     await expect(
       as(A, `update public.songs set audio_stems = '{"vocals":""}'::jsonb where id = $1`, [id]),

@@ -120,13 +120,42 @@ describe("StemMixer", () => {
     expect(mixer.isStemSoloed("vocals")).toBe(true);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
 
-    mixer.bandWithoutMe();
+    mixer.bandWithout("guitar");
     expect(mixer.isStemMuted("guitar")).toBe(true);
     expect(mixer.isStemMuted("vocals")).toBe(false);
+    expect(mixer.isStemSoloed("vocals")).toBe(false);
+
+    mixer.bandWithout("vocals");
+    expect(mixer.isStemMuted("vocals")).toBe(true);
+    expect(mixer.isStemMuted("guitar")).toBe(false);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
 
     mixer.pause();
     expect(mixer.isPlaying).toBe(false);
+    mixer.destroy();
+  });
+
+  it("doesn't seek stems that are in sync when mute/solo changes", async () => {
+    const mixer = await StemMixer.create(
+      {
+        vocals: new Blob(["v"], { type: "audio/mpeg" }),
+        guitar: new Blob(["g"], { type: "audio/mpeg" }),
+        piano: new Blob(["p"], { type: "audio/mpeg" }),
+      },
+      { onEnd: () => undefined },
+    );
+    mixer.play();
+    const [lead, guitar, piano] = FakeAudio.instances;
+    lead!.currentTime = 5;
+    guitar!.currentTime = 5.02; // within tolerance: must be left alone
+    piano!.currentTime = 6; // really drifted: pulled back
+
+    mixer.setStemMuted("guitar", true);
+    expect(guitar!.currentTime).toBe(5.02);
+    expect(piano!.currentTime).toBe(5);
+
+    mixer.setStemSoloed("vocals", true);
+    expect(guitar!.currentTime).toBe(5.02);
     mixer.destroy();
   });
 

@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CloudOff,
   Guitar,
   Link2,
@@ -6,6 +7,7 @@ import {
   MicVocal,
   Minus,
   Pause,
+  Piano,
   Play,
   Plus,
   RotateCcw,
@@ -40,6 +42,8 @@ const STEM_ICONS: Record<AudioStemId, LucideIcon> = {
   drums: Drum,
   bass: GuitarElectric,
   guitar: Guitar,
+  piano: Piano,
+  other: AudioLines,
 };
 
 function unlockAudioSession() {
@@ -51,7 +55,8 @@ type Status = "loading" | "ready" | "error";
 
 /**
  * Experimental floating mixer for Demucs stems. Shared playhead, per-stem volume /
- * mute / solo, and “band without me” (mute guitar). Pitch shifts the whole mix.
+ * mute / solo, and “band without me” (mute the stem the player picked as their
+ * own, remembered on this device). Pitch shifts the whole mix.
  */
 export function StemMixerPlayer({
   stems,
@@ -81,6 +86,7 @@ export function StemMixerPlayer({
     `stemGains:${stemKey}`,
     {},
   );
+  const [myPart, setMyPart] = useStoredState<AudioStemId>("stemMyPart", "guitar");
   const [collapsed, setCollapsed] = useStoredState("stemMixerCollapsed", window.innerWidth < 640);
 
   const [status, setStatus] = useState<Status>("loading");
@@ -196,7 +202,7 @@ export function StemMixerPlayer({
     const timer = setInterval(() => {
       const m = mixer.current;
       if (!m) return;
-      m.syncDrift(0.03);
+      m.syncDrift();
       setTime(m.currentTime);
     }, 100);
     return () => clearInterval(timer);
@@ -249,10 +255,10 @@ export function StemMixerPlayer({
     setSolos((prev) => ({ ...prev, [id]: next }));
   };
 
-  const bandWithoutMe = () => {
-    mixer.current?.bandWithoutMe();
+  const bandWithoutMe = (part: AudioStemId) => {
     const m = mixer.current;
     if (!m) return;
+    m.bandWithout(part);
     setMutes(Object.fromEntries(m.stemIds.map((id) => [id, m.isStemMuted(id)])));
     setSolos(Object.fromEntries(m.stemIds.map((id) => [id, m.isStemSoloed(id)])));
   };
@@ -279,6 +285,7 @@ export function StemMixerPlayer({
     "flex h-7 items-center rounded-full px-2.5 text-xs font-semibold disabled:opacity-40";
 
   const ids = AUDIO_STEM_IDS.filter((id) => stems[id]);
+  const mine = ids.includes(myPart) ? myPart : null;
 
   return (
     <FloatingWindow
@@ -398,13 +405,42 @@ export function StemMixerPlayer({
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
-              disabled={!ready || !ids.includes("guitar")}
-              onClick={bandWithoutMe}
+              disabled={!ready || !mine}
+              onClick={() => mine && bandWithoutMe(mine)}
               className={`${chip} bg-stone-100 text-stone-700 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700`}
-              title="Mute guitar so you can play along"
+              title={
+                mine
+                  ? `Mute ${AUDIO_STEM_LABELS[mine].toLowerCase()} so you can play along`
+                  : "Pick your part first"
+              }
             >
               Band without me
             </button>
+            <label className="flex h-7 items-center gap-1 rounded-full bg-stone-100 pr-1 pl-2.5 text-xs text-stone-500 dark:bg-stone-800">
+              I play
+              <select
+                value={mine ?? ""}
+                onChange={(e) => {
+                  const part = e.target.value as AudioStemId;
+                  setMyPart(part);
+                  // Changing your part right after using the preset re-applies it.
+                  if (ready && mutes[mine ?? part]) bandWithoutMe(part);
+                }}
+                aria-label="Your part"
+                className="bg-transparent font-semibold text-stone-700 outline-none dark:text-stone-200"
+              >
+                {!mine && (
+                  <option value="" disabled>
+                    Pick…
+                  </option>
+                )}
+                {ids.map((id) => (
+                  <option key={id} value={id}>
+                    {AUDIO_STEM_LABELS[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               disabled={!ready}
@@ -432,7 +468,9 @@ export function StemMixerPlayer({
                     disabled={!ready}
                     onClick={() => toggleMute(id)}
                     aria-pressed={muted}
-                    aria-label={muted ? `Unmute ${AUDIO_STEM_LABELS[id]}` : `Mute ${AUDIO_STEM_LABELS[id]}`}
+                    aria-label={
+                      muted ? `Unmute ${AUDIO_STEM_LABELS[id]}` : `Mute ${AUDIO_STEM_LABELS[id]}`
+                    }
                     className={`${chip} ${muted ? "bg-stone-800 text-white dark:bg-stone-200 dark:text-stone-900" : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"}`}
                   >
                     M
@@ -442,7 +480,9 @@ export function StemMixerPlayer({
                     disabled={!ready}
                     onClick={() => toggleSolo(id)}
                     aria-pressed={soloed}
-                    aria-label={soloed ? `Unsolo ${AUDIO_STEM_LABELS[id]}` : `Solo ${AUDIO_STEM_LABELS[id]}`}
+                    aria-label={
+                      soloed ? `Unsolo ${AUDIO_STEM_LABELS[id]}` : `Solo ${AUDIO_STEM_LABELS[id]}`
+                    }
                     className={`${chip} ${soloed ? "bg-amber-500 text-stone-950" : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"}`}
                   >
                     S

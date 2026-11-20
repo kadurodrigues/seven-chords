@@ -8,6 +8,13 @@ import type { TimedPlayer } from "./audioSync";
 import { ShiftedPlayer } from "./shiftedPlayer";
 import { AUDIO_STEM_IDS, type AudioStemId } from "./stems";
 
+/**
+ * How far (seconds) a stem may wander from the lead before it's pulled back.
+ * Loose on purpose: mobile Safari reports currentTime coarsely, and a tighter
+ * value turns that jitter into constant seeks (stutters).
+ */
+export const DRIFT_TOLERANCE = 0.06;
+
 export type StemBlobs = Partial<Record<AudioStemId, Blob>>;
 
 export interface StemMixerCallbacks {
@@ -155,10 +162,10 @@ export class StemMixer implements TimedPlayer {
     this.touchMix();
   }
 
-  /** Mute guitar only — “band without me” when that stem exists. */
-  bandWithoutMe() {
+  /** “Band without me”: mute just the player's own stem, unmute the rest. */
+  bandWithout(part: AudioStemId) {
     for (const ch of this.channels) {
-      ch.muted = ch.id === "guitar";
+      ch.muted = ch.id === part;
     }
     this.soloed.clear();
     this.touchMix();
@@ -251,10 +258,11 @@ export class StemMixer implements TimedPlayer {
   }
 
   /**
-   * Pull drifting stems back to the lead clock (call while playing).
-   * Pass 0 to force every stem onto the lead time (after mute/unmute).
+   * Pull drifting stems back to the lead clock (call while playing). Only stems
+   * further off than the tolerance are moved: setting currentTime is a seek, and
+   * each seek is a small audible dropout, so never force it on stems that are fine.
    */
-  syncDrift(tolerance = 0.04) {
+  syncDrift(tolerance = DRIFT_TOLERANCE) {
     if (this.currentSemitones !== 0 || this.channels.length < 2) return;
     const lead = this.channels[0]!.element.currentTime;
     for (let i = 1; i < this.channels.length; i++) {
@@ -282,11 +290,14 @@ export class StemMixer implements TimedPlayer {
     this.buffers.clear();
   }
 
-  /** Gain change while playing: update levels and snap clocks back together. */
+  /**
+   * Gain change: update levels. Mute/solo only touch GainNodes, so the stems keep
+   * their clocks; just fix any that had already drifted, without seeking the rest.
+   */
   private touchMix() {
     this.applyGains();
     if (this.currentSemitones !== 0) void this.remixedShifted(true);
-    else if (this.playing) this.syncDrift(0);
+    else if (this.playing) this.syncDrift();
   }
 
   private effectiveGain(ch: StemChannel): number {
