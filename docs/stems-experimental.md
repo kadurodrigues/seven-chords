@@ -98,65 +98,77 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 
 ---
 
-## Auto-separation — backend plan (not built; decide later)
+## Auto-separation (Replicate) — built, needs one-time setup
 
-Demucs cannot run in the SPA or a short serverless request. Auto-separation needs an async GPU worker plus job state on the song.
+Decision (2026-11-20): **Replicate**, triggered by a button (never automatically), **20 separations per user per 24 h**, server code in **Supabase Edge Functions**. AWS (Lambda/SageMaker) and Modal were considered; Replicate is the least to run and maintain, and only `stems-start` is Replicate-specific if we ever switch.
 
-### Option A — Replicate (recommended default for “no GPU box”)
-
-```text
-Owner attaches MP3 (existing audio_path)
-  → Edge Function (or small API) creates Replicate prediction (htdemucs_6s)
-  → song.audio_stems_status = queued | running
-  → poll or webhook when done
-  → download vocals/drums/bass/guitar
-  → upload into song-audio, set audio_stems
-  → status = ready | error
-```
-
-- Pros: no machine to keep online; fits tablet use anywhere  
-- Cons: per-song cost; API token must stay server-side (Supabase Edge Function — this app is SPA-only on Vercel today)  
-- UI: “Separate stems” on editor/song; progress; reuse current mixer when ready  
-
-### Option B — Local Mac worker
+### How it works
 
 ```text
-App enqueues a job (e.g. row in Supabase)
-  → script on your Mac polls jobs
-  → uvx demucs -n htdemucs_6s …
-  → uploads stems, updates audio_stems
+Editor → Stems → [Separate stems]  (owner, song saved with a recording)
+  → stems-start (edge function, checks login + ownership + daily limit + one job per song)
+      inserts stem_jobs row, makes a 1-hour signed URL to the private MP3,
+      creates a Replicate prediction (ryan5453/demucs, htdemucs_6s, MP3 192 kbps)
+  → Replicate runs Demucs (~1–2 min), POSTs stems-webhook when completed
+  → stems-webhook verifies the signature, copies the six MP3s into
+      song-audio/{owner}/{song}/stem-*.mp3, replaces songs.audio_stems, job → ready
+  → the app polls stem_jobs every 4 s and reloads the song when it's ready
 ```
 
-- Pros: free; same quality as the quality gate  
-- Cons: only while that Mac is on and the worker is running  
+- Model version is pinned in `supabase/functions/_shared/replicate.ts`. The **newest** `ryan5453/demucs` version (`ff5ad47…`) only serves 4-stem `htdemucs`; the pinned `5a7041cc…` (tag 22.04) offers `htdemucs_6s`.
+- Replicate deletes API prediction outputs after ~1 hour, so the webhook copies them right away.
+- Missed webhook: if a job is quiet for 4+ minutes, the app calls `stems-start` with `action: "check"`, which asks Replicate directly and finishes (or fails) the job.
+- Stale stems: a job records `source_audio_path`; if the song's recording is replaced later, the editor says the stems are from an older recording.
+- Manual upload is still there, under "Upload stems yourself".
 
-### Option C — Self-hosted GPU (RunPod / Modal / etc.)
+Files: `supabase/migrations/20261121000000_stem_jobs.sql`, `supabase/functions/{stems-start,stems-webhook,_shared}`, `src/lib/stemJobs.ts`, `StemFields` in `src/pages/SongEditor.tsx`.
 
-Same job flow as A, your container runs Demucs.
+### One-time setup
 
-- Pros: control, potentially cheaper at volume  
-- Cons: more ops; overkill until needed  
+1. **Replicate account**: sign up at replicate.com, add billing, and set a **monthly spend limit** (Account → Billing). Create an API token (Account → API tokens).
+2. **Migrations**: run `20261120010000_song_audio_stems_6s.sql` and `20261121000000_stem_jobs.sql` in the Supabase SQL Editor.
+3. **Supabase CLI**: `brew install supabase/tap/supabase`, then `supabase login` and, in the repo, `supabase link --project-ref <project-ref>` (the ref is in the project URL).
+4. **Secrets** — the webhook signing secret comes from Replicate:
 
-### Shared product pieces (any option)
+   ```bash
+   export REPLICATE_API_TOKEN=r8_...          # paste your token in your own terminal
+   curl -s -H "Authorization: Bearer $REPLICATE_API_TOKEN" \
+     https://api.replicate.com/v1/webhooks/default/secret   # → {"key":"whsec_..."}
+   supabase secrets set REPLICATE_API_TOKEN="$REPLICATE_API_TOKEN" REPLICATE_WEBHOOK_SECRET=whsec_...
+   ```
 
-- Job fields on `songs` (status, error, optional external job id)
-- Owner-only “Separate” action; don’t block song save
-- Idempotent replace of existing stems
-- Honesty in UI about bleed and wait time (~1–2+ min / song)
-- Optional later: Liland-style guitar mask if raw 6s guitar is thin; revisit piano/other handling if keys players need a stronger stem
+   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to functions automatically.
+5. **Deploy** (both skip the gateway's JWT check: `stems-start` checks the user's token itself, and Replicate has no Supabase token):
+
+   ```bash
+   supabase functions deploy stems-start --no-verify-jwt
+   supabase functions deploy stems-webhook --no-verify-jwt
+   ```
+
+### Smoke test before relying on it
+
+Run the model once by hand against a public or signed MP3 URL, to confirm the pinned version still runs and to see the output shape (the code accepts an object keyed by stem or an array of file URLs):
+
+```bash
+curl -s -X POST https://api.replicate.com/v1/predictions \
+  -H "Authorization: Bearer $REPLICATE_API_TOKEN" -H "Content-Type: application/json" \
+  -H "Prefer: wait" \
+  -d '{"version":"5a7041cc9b82e5a558fea6b3d7b12dea89625e89da33f0447bd727c2d0ab9e77",
+       "input":{"audio":"<mp3 url>","model":"htdemucs_6s","output_format":"mp3","mp3_bitrate":192}}'
+```
+
+Then in the app: edit a song with a recording → Stems → **Separate stems**; logs are under Supabase → Edge Functions → each function → Logs.
+
+### Later
+
+- Liland-style guitar mask if raw 6s guitar is thin; revisit piano/other for keys players
+- "Separate stems" in the song screen's ⋯ menu (today it's in the editor)
 
 ---
 
 ## Explicitly out of scope so far
 
-- Auto Demucs / Replicate / local worker (this doc’s “decide later”)
 - Liland hybrid guitar mask pipeline
 - Realtime browser Demucs
 - Per-stem pitch or EQ
 - YouTube stem separation
-
----
-
-## Open decision
-
-**Pick A, B, or C** when ready to implement auto-separation; the mixer and manual upload path already consume whatever stems land in `audio_stems`.

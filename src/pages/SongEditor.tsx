@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Eye,
   FileUp,
+  LoaderCircle,
   Mic,
   Minus,
   MonitorPlay,
@@ -16,6 +17,7 @@ import {
   Wand2,
 } from "lucide-react";
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -47,6 +49,7 @@ import {
   stemIdFromFileName,
   type AudioStemId,
 } from "@/lib/stems";
+import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import {
   useDeleteSong,
@@ -417,7 +420,7 @@ function SongForm({ song }: { song?: Song }) {
           />
         </div>
 
-        {song && <StemFields song={song} />}
+        {song && <StemFields song={song} audioPending={audio !== undefined} />}
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -712,12 +715,80 @@ function AudioField({
 }
 
 /**
- * Experimental Demucs stems: uploaded as soon as a file is chosen (the song must
- * already exist). Partial sets are fine; the mixer uses whichever stems are there.
+ * Experimental Demucs stems. "Separate stems" has the server split the saved
+ * recording (see lib/stemJobs); stems can also be uploaded by hand, which saves as
+ * soon as a file is chosen. Either way the song must already exist.
  */
-function StemFields({ song }: { song: Song }) {
+function StemFields({ song, audioPending }: { song: Song; audioPending: boolean }) {
   const setStems = useSetSongStems();
   const stems = readAudioStems(song.audio_stems);
+  const hasStems = AUDIO_STEM_IDS.some((id) => stems[id]);
+  const job = useStemJob(song.id);
+  const separate = useSeparateStems();
+  const { confirm, dialog } = useConfirm();
+  const running = isActive(job.data) || separate.isPending;
+  const outdated = stemsOutdated(song, job.data);
+
+  // A failed separation is shown until you leave the editor; once seen, it isn't
+  // shown again (a failure while you were away still shows the next time).
+  const failedJobId = job.data?.status === "error" ? job.data.id : null;
+  const seenKey = `stemFailureSeen:${song.id}`;
+  const [seenFailure] = useState(() => {
+    try {
+      return localStorage.getItem(seenKey);
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!failedJobId) return;
+    return () => {
+      try {
+        localStorage.setItem(seenKey, failedJobId);
+      } catch {
+        // Not remembered: the message just shows once more.
+      }
+    };
+  }, [seenKey, failedJobId]);
+  const showFailure = failedJobId !== null && failedJobId !== seenFailure;
+
+  const startSeparating = async () => {
+    if (hasStems) {
+      const confirmed = await confirm({
+        title: "Replace the stems?",
+        message: "The stems attached now are replaced by new ones from the song's recording.",
+        confirmLabel: "Separate again",
+      });
+      if (!confirmed) return;
+    }
+    separate.reset();
+    separate.mutate(song.id);
+  };
+
+  const canSeparate = Boolean(song.audio_path) && !audioPending && !running;
+  const separateStatus: { text: string; tone: "muted" | "error" | "warn" } | null = separate.error
+    ? { text: separate.error.message, tone: "error" }
+    : !song.audio_path
+      ? { text: "Add a recording above and save the song first.", tone: "muted" }
+      : audioPending
+        ? { text: "Save the song first, so the new recording is the one separated.", tone: "muted" }
+        : job.data?.status === "saving"
+          ? { text: "Saving the stems…", tone: "muted" }
+          : running
+            ? {
+                text: "Separating… usually 1–2 minutes. You can leave this page; the stems attach themselves.",
+                tone: "muted",
+              }
+            : showFailure
+              ? { text: job.data?.error || "The separation failed. Try again.", tone: "error" }
+              : outdated
+                ? {
+                    text: "These stems are from an older recording. Separate again to match the new one.",
+                    tone: "warn",
+                  }
+                : job.data?.status === "ready" && hasStems
+                  ? { text: "Stems ready: open the song, then ⋯ → Stems.", tone: "muted" }
+                  : null;
   const [busy, setBusy] = useState<AudioStemId | "all" | null>(null);
   const [error, setError] = useState("");
   const [hint, setHint] = useState("");
@@ -800,102 +871,142 @@ function StemFields({ song }: { song: Song }) {
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        if (busy !== null) return;
+        if (busy !== null || running) return;
         pickMany(e.dataTransfer.files);
       }}
     >
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
-          <div className="min-w-0">
-            <p className="font-semibold text-stone-800 dark:text-stone-100">
-              Stems <span className="font-normal text-stone-500">(experimental)</span>
-            </p>
-            <p className="mt-0.5 text-sm text-stone-500">
-              Drop Demucs <span className="font-medium">htdemucs_6s</span> files here, or add all
-              six at once (⌘-click to multi-select). Add piano and other too, or the mix will be
-              missing parts. Each row also takes one file. Saves immediately.
-            </p>
-          </div>
+      <div className="flex items-start gap-3">
+        <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
+        <div className="min-w-0">
+          <p className="font-semibold text-stone-800 dark:text-stone-100">
+            Stems <span className="font-normal text-stone-500">(experimental)</span>
+          </p>
+          <p className="mt-0.5 text-sm text-stone-500">
+            Split the recording into vocals, drums, bass, guitar, piano and other, to rehearse with
+            your part muted or on its own.
+          </p>
         </div>
-        <input
-          ref={manyInput}
-          type="file"
-          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-          multiple
-          className="hidden"
-          disabled={busy !== null}
-          onChange={(e) => {
-            pickMany(e.target.files);
-            e.target.value = "";
-          }}
-        />
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => manyInput.current?.click()}
-          className={smallButton}
-          title="Select all six Demucs files together (vocals, drums, bass, guitar, piano, other)"
-        >
-          <Upload className="size-4" aria-hidden />
-          {busy === "all" ? "Uploading…" : "Add several"}
-        </button>
       </div>
 
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {AUDIO_STEM_IDS.map((id) => {
-          const attached = Boolean(stems[id]);
-          const inputId = `stem-${id}`;
-          return (
-            <li
-              key={id}
-              className="flex min-h-11 items-center gap-2 rounded-full border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700"
-            >
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700 dark:text-stone-200">
-                {AUDIO_STEM_LABELS[id]}
-                <span className="ml-2 font-normal text-stone-400">
-                  {busy === id || (busy === "all" && !attached)
-                    ? "Uploading…"
-                    : attached
-                      ? "Attached"
-                      : "Optional"}
-                </span>
-              </span>
-              <input
-                id={inputId}
-                type="file"
-                accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-                className="hidden"
-                disabled={busy !== null}
-                onChange={(e) => {
-                  pick(id, e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => document.getElementById(inputId)?.click()}
-                className={smallButton}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button
+          type="button"
+          disabled={!canSeparate}
+          onClick={() => void startSeparating()}
+          className={primaryButton}
+        >
+          {running ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <Wand2 className="size-4" aria-hidden />
+          )}
+          {running ? "Separating…" : hasStems ? "Separate again" : "Separate stems"}
+        </button>
+        {separateStatus && (
+          <p
+            className={`min-w-0 flex-1 basis-60 text-sm ${
+              separateStatus.tone === "error"
+                ? "text-red-600 dark:text-red-400"
+                : separateStatus.tone === "warn"
+                  ? "text-amber-700 dark:text-amber-400"
+                  : "text-stone-500"
+            }`}
+            role={separateStatus.tone === "error" ? "alert" : "status"}
+          >
+            {separateStatus.text}
+          </p>
+        )}
+      </div>
+
+      <details className="group mt-4">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300">
+          <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+          Upload stems yourself
+        </summary>
+        <div className="mt-2 flex flex-wrap items-start gap-3">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-stone-500">
+            From your own Demucs <span className="font-medium">htdemucs_6s</span> run: drop all six
+            files here, or add them at once (⌘-click to multi-select). Each row also takes one file.
+            Saves immediately.
+          </p>
+          <input
+            ref={manyInput}
+            type="file"
+            accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+            multiple
+            className="hidden"
+            disabled={busy !== null || running}
+            onChange={(e) => {
+              pickMany(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy !== null || running}
+            onClick={() => manyInput.current?.click()}
+            className={smallButton}
+            title="Select all six Demucs files together (vocals, drums, bass, guitar, piano, other)"
+          >
+            <Upload className="size-4" aria-hidden />
+            {busy === "all" ? "Uploading…" : "Add several"}
+          </button>
+        </div>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {AUDIO_STEM_IDS.map((id) => {
+            const attached = Boolean(stems[id]);
+            const inputId = `stem-${id}`;
+            return (
+              <li
+                key={id}
+                className="flex min-h-11 items-center gap-2 rounded-full border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700"
               >
-                <Upload className="size-4" aria-hidden /> {attached ? "Replace" : "Choose"}
-              </button>
-              {attached && (
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700 dark:text-stone-200">
+                  {AUDIO_STEM_LABELS[id]}
+                  <span className="ml-2 font-normal text-stone-400">
+                    {busy === id || (busy === "all" && !attached)
+                      ? "Uploading…"
+                      : attached
+                        ? "Attached"
+                        : "Optional"}
+                  </span>
+                </span>
+                <input
+                  id={inputId}
+                  type="file"
+                  accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+                  className="hidden"
+                  disabled={busy !== null || running}
+                  onChange={(e) => {
+                    pick(id, e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
                 <button
                   type="button"
-                  disabled={busy !== null}
-                  onClick={() => void apply({ [id]: null })}
+                  disabled={busy !== null || running}
+                  onClick={() => document.getElementById(inputId)?.click()}
                   className={smallButton}
-                  aria-label={`Remove ${AUDIO_STEM_LABELS[id]}`}
-                  title={`Remove ${AUDIO_STEM_LABELS[id]}`}
                 >
-                  <Trash2 className="size-4" aria-hidden />
+                  <Upload className="size-4" aria-hidden /> {attached ? "Replace" : "Choose"}
                 </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                {attached && (
+                  <button
+                    type="button"
+                    disabled={busy !== null || running}
+                    onClick={() => void apply({ [id]: null })}
+                    className={smallButton}
+                    aria-label={`Remove ${AUDIO_STEM_LABELS[id]}`}
+                    title={`Remove ${AUDIO_STEM_LABELS[id]}`}
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
       {(error || hint) && (
         <p
           className={`mt-2 px-1 text-sm ${error ? "text-red-600 dark:text-red-400" : "text-stone-500"}`}
@@ -904,6 +1015,7 @@ function StemFields({ song }: { song: Song }) {
           {error || hint}
         </p>
       )}
+      {dialog}
     </div>
   );
 }
