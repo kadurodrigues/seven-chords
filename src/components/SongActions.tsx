@@ -9,6 +9,7 @@ import {
   Trash2,
   Type,
   AudioLines,
+  SlidersHorizontal,
   Grid2x2,
   Highlighter,
   MonitorPlay,
@@ -150,10 +151,15 @@ export function SongActions({
                       Chord diagrams
                     </Switch>
                   )}
-                  {(controls.audio || controls.youtube) && <Divider />}
+                  {(controls.audio || controls.stems || controls.youtube) && <Divider />}
                   {controls.audio && (
                     <Switch icon={AudioLines} toggle={controls.audio} close={close}>
                       Audio
+                    </Switch>
+                  )}
+                  {controls.stems && (
+                    <Switch icon={SlidersHorizontal} toggle={controls.stems} close={close}>
+                      Stems
                     </Switch>
                   )}
                   {controls.lineHighlight && (

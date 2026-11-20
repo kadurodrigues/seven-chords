@@ -8,6 +8,7 @@ import {
   MonitorPlay,
   Pencil,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Undo2,
   Upload,
@@ -39,11 +40,19 @@ import { ordinalFret } from "@/lib/frets";
 import { keyOptions } from "@/lib/keys";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
+import {
+  AUDIO_STEM_IDS,
+  AUDIO_STEM_LABELS,
+  readAudioStems,
+  stemIdFromFileName,
+  type AudioStemId,
+} from "@/lib/stems";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import {
   useDeleteSong,
   useSaveSong,
   useSetSongAudio,
+  useSetSongStems,
   useSong,
   type Song,
   type SongFields,
@@ -407,6 +416,8 @@ function SongForm({ song }: { song?: Song }) {
             onSemitonesChange={(value) => set("audio_transpose", value)}
           />
         </div>
+
+        {song && <StemFields song={song} />}
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -694,6 +705,205 @@ function AudioField({
       {(problem || error) && (
         <p className="mt-2 px-4 text-sm text-red-600 dark:text-red-400" role="alert">
           {problem || error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Experimental Demucs stems: uploaded as soon as a file is chosen (the song must
+ * already exist). Partial sets are fine; the mixer uses whichever stems are there.
+ */
+function StemFields({ song }: { song: Song }) {
+  const setStems = useSetSongStems();
+  const stems = readAudioStems(song.audio_stems);
+  const [busy, setBusy] = useState<AudioStemId | "all" | null>(null);
+  const [error, setError] = useState("");
+  const [hint, setHint] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const manyInput = useRef<HTMLInputElement>(null);
+
+  const apply = async (changes: Partial<Record<AudioStemId, File | null>>) => {
+    setError("");
+    const ids = AUDIO_STEM_IDS.filter((id) => id in changes);
+    setBusy(ids.length === 1 ? ids[0]! : "all");
+    await setStems.mutateAsync({ song, changes }).then(
+      () => undefined,
+      (e: unknown) => {
+        setError(e instanceof Error ? e.message : "Couldn't update the stems.");
+      },
+    );
+    setBusy(null);
+  };
+
+  const pick = (id: AudioStemId, file: File | undefined) => {
+    if (!file) return;
+    const why = audioFileProblem(file);
+    if (why) {
+      setError(why);
+      return;
+    }
+    setHint("");
+    void apply({ [id]: file });
+  };
+
+  const pickMany = (list: FileList | File[] | null) => {
+    const files = list ? [...list] : [];
+    if (files.length === 0) return;
+    const changes: Partial<Record<AudioStemId, File>> = {};
+    const unmatched: string[] = [];
+    for (const file of files) {
+      const why = audioFileProblem(file);
+      if (why) {
+        setError(`${file.name}: ${why}`);
+        continue;
+      }
+      const id = stemIdFromFileName(file.name);
+      if (!id) {
+        unmatched.push(file.name);
+        continue;
+      }
+      changes[id] = file;
+    }
+    const matched = AUDIO_STEM_IDS.filter((id) => changes[id]).map((id) => AUDIO_STEM_LABELS[id]);
+    const notes: string[] = [];
+    if (matched.length) notes.push(`Uploading ${matched.join(", ")}.`);
+    if (unmatched.length)
+      notes.push(
+        `Skipped ${unmatched.join(", ")} — need vocals / drums / bass / guitar in the filename (piano and other are ignored).`,
+      );
+    if (files.length > 1 && matched.length <= 1)
+      notes.push("Tip: in the file dialog, ⌘-click (Mac) or Ctrl-click to select several files.");
+    setHint(notes.join(" "));
+    setError("");
+    if (Object.keys(changes).length) void apply(changes);
+  };
+
+  const smallButton =
+    "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800";
+
+  return (
+    <div
+      className={`mt-4 rounded-3xl border border-dashed p-4 dark:border-stone-700 ${
+        dragging
+          ? "border-amber-500 bg-amber-50/60 dark:bg-amber-500/10"
+          : "border-stone-300"
+      }`}
+      onDragEnter={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (busy !== null) return;
+        pickMany(e.dataTransfer.files);
+      }}
+    >
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
+          <div className="min-w-0">
+            <p className="font-semibold text-stone-800 dark:text-stone-100">
+              Stems <span className="font-normal text-stone-500">(experimental)</span>
+            </p>
+            <p className="mt-0.5 text-sm text-stone-500">
+              Drop Demucs <span className="font-medium">htdemucs_6s</span> files here, or add
+              several at once (⌘-click to multi-select: vocals, drums, bass, guitar). Each row also
+              takes one file. Saves immediately.
+            </p>
+          </div>
+        </div>
+        <input
+          ref={manyInput}
+          type="file"
+          accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+          multiple
+          className="hidden"
+          disabled={busy !== null}
+          onChange={(e) => {
+            pickMany(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={() => manyInput.current?.click()}
+          className={smallButton}
+          title="Select vocals.mp3, drums.mp3, bass.mp3 and guitar.mp3 together"
+        >
+          <Upload className="size-4" aria-hidden />
+          {busy === "all" ? "Uploading…" : "Add several"}
+        </button>
+      </div>
+
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {AUDIO_STEM_IDS.map((id) => {
+          const attached = Boolean(stems[id]);
+          const inputId = `stem-${id}`;
+          return (
+            <li
+              key={id}
+              className="flex min-h-11 items-center gap-2 rounded-full border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700"
+            >
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700 dark:text-stone-200">
+                {AUDIO_STEM_LABELS[id]}
+                <span className="ml-2 font-normal text-stone-400">
+                  {busy === id || (busy === "all" && !attached)
+                    ? "Uploading…"
+                    : attached
+                      ? "Attached"
+                      : "Optional"}
+                </span>
+              </span>
+              <input
+                id={inputId}
+                type="file"
+                accept="audio/mpeg,audio/mp4,.mp3,.m4a"
+                className="hidden"
+                disabled={busy !== null}
+                onChange={(e) => {
+                  pick(id, e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => document.getElementById(inputId)?.click()}
+                className={smallButton}
+              >
+                <Upload className="size-4" aria-hidden /> {attached ? "Replace" : "Choose"}
+              </button>
+              {attached && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void apply({ [id]: null })}
+                  className={smallButton}
+                  aria-label={`Remove ${AUDIO_STEM_LABELS[id]}`}
+                  title={`Remove ${AUDIO_STEM_LABELS[id]}`}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {(error || hint) && (
+        <p
+          className={`mt-2 px-1 text-sm ${error ? "text-red-600 dark:text-red-400" : "text-stone-500"}`}
+          role={error ? "alert" : undefined}
+        >
+          {error || hint}
         </p>
       )}
     </div>

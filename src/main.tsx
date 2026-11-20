@@ -17,6 +17,7 @@ import { SetlistPlay } from "./pages/SetlistPlay";
 import { SongEditor } from "./pages/SongEditor";
 import { SongPage } from "./pages/SongPage";
 import { clearSongAudio, pruneSongAudio } from "./lib/audio";
+import { audioStemPaths, readAudioStems } from "./lib/stems";
 import { applyPendingUpdateIfIdle, initServiceWorkerUpdates } from "./lib/pwaUpdate";
 import { libraryPersister } from "./lib/queryPersister";
 import { useSongs } from "./lib/songs";
@@ -56,7 +57,9 @@ function ClearCacheOnSignOut() {
 /** Saved recordings of songs that were deleted, lost their recording or stopped being shared go. */
 function PruneSongAudio() {
   const { data, isFetchedAfterMount, isError } = useSongs();
-  const inUse = data?.map((song) => song.audio_path ?? "").join("\n");
+  const inUse = data
+    ?.flatMap((song) => [song.audio_path ?? "", ...audioStemPaths(readAudioStems(song.audio_stems))])
+    .join("\n");
   useEffect(() => {
     // Only from a fresh list: the copy kept on the device may be out of date.
     if (isFetchedAfterMount && !isError && inUse !== undefined)

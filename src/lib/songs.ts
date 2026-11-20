@@ -4,8 +4,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SyncPoint } from "./audioSync";
-import { removeSongAudio, songAudioPaths, uploadSongAudio } from "./audio";
+import { removeSongAudio, songAudioPaths, uploadSongAudio, uploadSongStem } from "./audio";
 import type { SongRow, SongSettingsRow } from "./database.types";
+import {
+  AUDIO_STEM_IDS,
+  readAudioStems,
+  type AudioStemId,
+  type AudioStems,
+} from "./stems";
 import { supabase } from "./supabase";
 
 export type Song = SongRow;
@@ -113,6 +119,65 @@ export function useSetSongAudio() {
         throw error;
       }
       if (song.audio_path) await removeSongAudio([song.audio_path]).catch(() => undefined);
+      return data;
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData<Song[]>(songsKey, (songs = []) =>
+        songs.map((s) => (s.id === saved.id ? saved : s)),
+      );
+    },
+  });
+}
+
+/**
+ * Attaches, replaces or clears experimental Demucs stems. Each entry is a File to
+ * upload, null to remove that stem, or omitted to leave it. Uploads finish before
+ * the song row points at them; old files are removed after.
+ */
+export function useSetSongStems() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      song,
+      changes,
+    }: {
+      song: Song;
+      changes: Partial<Record<AudioStemId, File | null>>;
+    }) => {
+      // Prefer the cache so a second stem upload doesn't wipe the first if the
+      // editor's song prop is still one render behind.
+      const cached = queryClient.getQueryData<Song[]>(songsKey)?.find((s) => s.id === song.id);
+      const current = readAudioStems(cached?.audio_stems ?? song.audio_stems);
+      const next: AudioStems = { ...current };
+      const uploaded: string[] = [];
+      const removed: string[] = [];
+
+      for (const id of AUDIO_STEM_IDS) {
+        if (!(id in changes)) continue;
+        const change = changes[id];
+        if (change === undefined) continue;
+        if (change === null) {
+          if (current[id]) removed.push(current[id]);
+          delete next[id];
+          continue;
+        }
+        const path = await uploadSongStem(song.user_id, song.id, id, change);
+        uploaded.push(path);
+        if (current[id]) removed.push(current[id]);
+        next[id] = path;
+      }
+
+      const { data, error } = await supabase
+        .from("songs")
+        .update({ audio_stems: next })
+        .eq("id", song.id)
+        .select()
+        .single();
+      if (error) {
+        if (uploaded.length) await removeSongAudio(uploaded).catch(() => undefined);
+        throw error;
+      }
+      if (removed.length) await removeSongAudio(removed).catch(() => undefined);
       return data;
     },
     onSuccess: (saved) => {

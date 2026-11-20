@@ -26,6 +26,11 @@ export type SongRow = {
   audio_transpose: number;
   /** Marks syncing the page to the recording (see lib/audioSync); empty when there are none. */
   audio_sync: { t: number; line: number }[];
+  /**
+   * Experimental Demucs stems in the song-audio bucket (vocals/drums/bass/guitar
+   * paths). Empty object when none are attached.
+   */
+  audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar", string>>;
   created_at: string;
   updated_at: string;
 };
@@ -103,6 +108,7 @@ export type Database = {
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
+        | "audio_stems"
       >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
