@@ -23,6 +23,7 @@ import { AudioPlayer, type AudioLink } from "@/components/AudioPlayer";
 import { HeaderTitle } from "@/components/AppHeader";
 import { ChordRail, ChordStrip } from "@/components/ChordRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
+import { StemMixerPlayer } from "@/components/StemMixerPlayer";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
 import { SongSheet } from "@/components/SongSheet";
 import { useAudioFollow } from "@/hooks/useAudioFollow";
@@ -46,6 +47,7 @@ import type { SongRow } from "@/lib/database.types";
 import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
+import { audioStemPaths, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { parseYouTube } from "@/lib/youtube";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
@@ -62,6 +64,7 @@ interface SongViewProps {
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
+        | "audio_stems"
       >
     >;
   /** Saves a new key (transpose) or capo for the song. */
@@ -111,6 +114,8 @@ export interface SongViewControls {
   chordDiagrams?: Toggle;
   /** The audio player, when the song has audio. */
   audio?: Toggle;
+  /** Experimental Demucs stem mixer, when stems are attached. */
+  stems?: Toggle;
   /** The band on the line being played, when the song has sync marks. Remembered on the device. */
   lineHighlight?: Toggle;
   /** The YouTube player, when the song has a video; disabled offline. */
@@ -149,7 +154,11 @@ export function SongView({
   const [listening, setListening] = useState(false);
   const [youtubeSeek, setYoutubeSeek] = useState<number | null>(null);
   const audioPath = song.audio_path ?? "";
+  const stems = useMemo(() => readAudioStems(song.audio_stems), [song.audio_stems]);
+  const stemPaths = useMemo(() => audioStemPaths(stems), [stems]);
+  const hasStems = hasAudioStems(stems);
   const [hearing, setHearing] = useState(false);
+  const [mixing, setMixing] = useState(false);
   const online = useOnline();
   const [audioLink, setAudioLink] = useState<AudioLink | null>(null);
   const [youtubeLink, setYoutubeLink] = useState<AudioLink | null>(null);
@@ -169,12 +178,12 @@ export function SongView({
     (!audioPath && youtubeLink) ||
     null;
 
-  // A song's recording is saved on the device the first time the song is opened
-  // online, so it plays at a gig with no connection. `loadSongAudio` deduplicates
-  // in-flight downloads when `AudioPlayer` is also mounting right now.
+  // A song's recording (and experimental stems) are saved on the device the first
+  // time the song is opened online, so they play at a gig with no connection.
+  // `loadSongAudio` deduplicates in-flight downloads when a player is mounting.
   useEffect(() => {
-    if (audioPath && online) void saveSongAudio([audioPath]);
-  }, [audioPath, online]);
+    if (online) void saveSongAudio([audioPath, ...stemPaths]);
+  }, [audioPath, stemPaths, online]);
 
   useWakeLock();
   useAutoScroll(
@@ -219,7 +228,10 @@ export function SongView({
   const openAudio = () => {
     setHearing((open) => {
       const next = !open;
-      if (next && youtubeLink?.playing) youtubeLink.toggle();
+      if (next) {
+        if (youtubeLink?.playing) youtubeLink.toggle();
+        setMixing(false);
+      }
       if (!next) setMarking(null);
       return next;
     });
@@ -230,11 +242,26 @@ export function SongView({
     setHearing(false);
     setMarking(null);
   };
+  const openStems = () => {
+    setMixing((open) => {
+      const next = !open;
+      if (next) {
+        if (youtubeLink?.playing) youtubeLink.toggle();
+        if (audioLink?.playing) audioLink.toggle();
+        setHearing(false);
+      }
+      return next;
+    });
+  };
+  const closeStems = () => setMixing(false);
   const openYouTube = () => {
     setYoutubeSeek(null);
     setListening((open) => {
       const next = !open;
-      if (next && audioLink?.playing) audioLink.toggle();
+      if (next) {
+        if (audioLink?.playing) audioLink.toggle();
+        setMixing(false);
+      }
       if (!next && !audioPath) setMarking(null);
       return next;
     });
@@ -369,6 +396,7 @@ export function SongView({
         chordDiagrams: { on: showChords, toggle: () => setShowChords((on) => !on) },
       }),
     ...(audioPath && { audio: { on: hearing, toggle: openAudio } }),
+    ...(hasStems && { stems: { on: mixing, toggle: openStems } }),
     ...(hasSyncedMedia && {
       lineHighlight: { on: highlightLine, toggle: () => setHighlightLine((on) => !on) },
     }),
@@ -622,6 +650,17 @@ export function SongView({
               />
             )
           }
+        />
+      )}
+      {hasStems && mixing && (
+        <StemMixerPlayer
+          key={stemPaths.join("|")}
+          stems={stems}
+          title={song.title}
+          originalKey={originalKey || ""}
+          chordSemitones={nearest(transpose)}
+          defaultSemitones={song.audio_transpose ?? 0}
+          onClose={closeStems}
         />
       )}
       {/* A song synced to YouTube keeps the player loaded for the toolbar, window or not. */}

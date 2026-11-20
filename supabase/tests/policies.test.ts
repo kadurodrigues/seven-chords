@@ -368,6 +368,31 @@ describe("invite-only sign-up", () => {
   });
 });
 
+describe("song audio stems", () => {
+  test("audio_stems accepts the six htdemucs_6s stem paths and rejects others", async () => {
+    const id = "99999999-9999-9999-9999-999999999990";
+    await as(A, "insert into public.songs (id, title) values ($1, 'Stems')", [id]);
+    await as(
+      A,
+      `update public.songs set audio_stems = '{"vocals":"a/v.mp3","guitar":"a/g.mp3"}'::jsonb where id = $1`,
+      [id],
+    );
+    await as(
+      A,
+      `update public.songs set audio_stems = '{"piano":"a/p.mp3","other":"a/o.mp3"}'::jsonb where id = $1`,
+      [id],
+    );
+    await expect(
+      as(A, `update public.songs set audio_stems = '{"synth":"a/s.mp3"}'::jsonb where id = $1`, [
+        id,
+      ]),
+    ).rejects.toThrow(/audio_stems|check/i);
+    await expect(
+      as(A, `update public.songs set audio_stems = '{"vocals":""}'::jsonb where id = $1`, [id]),
+    ).rejects.toThrow(/audio_stems|check/i);
+  });
+});
+
 describe("song audio", () => {
   const SONG = "99999999-9999-9999-9999-999999999991";
   const GIG = "99999999-9999-9999-9999-999999999992";
@@ -434,5 +459,54 @@ describe("song audio", () => {
     await expect(upload(null as unknown as string, path(A, SONG))).rejects.toThrow(
       /row-level security/,
     );
+  });
+});
+
+describe("stem jobs", () => {
+  const SONG = "99999999-9999-9999-9999-999999999993";
+  const job = (status: string) =>
+    db.query(
+      `insert into public.stem_jobs (song_id, user_id, status, source_audio_path)
+       values ($1, $2, $3, 'a/take.mp3')`,
+      [SONG, A, status],
+    );
+
+  beforeAll(async () => {
+    await as(A, "insert into public.songs (id, title) values ($1, 'Separated')", [SONG]);
+  });
+
+  test("the owner reads their jobs; nobody else does", async () => {
+    await job("ready");
+    expect((await as(A, "select status from public.stem_jobs")).rows).toEqual([
+      { status: "ready" },
+    ]);
+    expect((await as(B, "select status from public.stem_jobs")).rows).toEqual([]);
+    await expect(as(null, "select * from public.stem_jobs")).rejects.toThrow(/permission denied/);
+  });
+
+  test("only the server writes jobs, so the app can't skip the daily limit", async () => {
+    await expect(
+      as(
+        A,
+        "insert into public.stem_jobs (song_id, user_id, source_audio_path) values ($1, $2, 'x')",
+        [SONG, A],
+      ),
+    ).rejects.toThrow(/permission denied/);
+    await expect(as(A, "update public.stem_jobs set status = 'error'")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(A, "delete from public.stem_jobs")).rejects.toThrow(/permission denied/);
+  });
+
+  test("one separation in flight per song", async () => {
+    await job("running");
+    await expect(job("queued")).rejects.toThrow(/duplicate key|unique/);
+    await db.query("update public.stem_jobs set status = 'error' where status = 'running'");
+    await job("queued");
+  });
+
+  test("jobs go with their song", async () => {
+    await as(A, "delete from public.songs where id = $1", [SONG]);
+    expect((await db.query("select id from public.stem_jobs")).rows).toEqual([]);
   });
 });

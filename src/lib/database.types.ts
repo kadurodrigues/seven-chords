@@ -26,6 +26,11 @@ export type SongRow = {
   audio_transpose: number;
   /** Marks syncing the page to the recording (see lib/audioSync); empty when there are none. */
   audio_sync: { t: number; line: number }[];
+  /**
+   * Experimental Demucs stems in the song-audio bucket (htdemucs_6s: vocals, drums,
+   * bass, guitar, piano, other). Empty object when none are attached.
+   */
+  audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar" | "piano" | "other", string>>;
   created_at: string;
   updated_at: string;
 };
@@ -71,6 +76,23 @@ export type SongSettingsRow = {
   updated_at: string;
 };
 
+/** One automatic stem separation (see supabase/functions). Written only by the server. */
+export type StemJobRow = {
+  id: string;
+  song_id: string;
+  user_id: string;
+  status: "queued" | "running" | "saving" | "ready" | "error";
+  /** Replicate's prediction id; empty until Replicate accepts the job. */
+  replicate_id: string;
+  /** The recording that was separated, to tell when stems are from an older one. */
+  source_audio_path: string;
+  /** Why it failed; empty otherwise. */
+  error: string;
+  created_at: string;
+  updated_at: string;
+  finished_at: string | null;
+};
+
 type Generated = "id" | "user_id" | "created_at" | "updated_at";
 
 /** Required columns as in Row; columns with database defaults are optional. */
@@ -103,11 +125,13 @@ export type Database = {
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
+        | "audio_stems"
       >;
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
       setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
+      stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;
     };
     Views: { [_ in never]: never };
     Functions: { [_ in never]: never };
