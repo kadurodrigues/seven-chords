@@ -310,7 +310,7 @@ function pageBottom(element: HTMLElement): number {
 
 // --- Temporary diagnostics (remove once iPhone following is fixed) ---------------
 // Open a song with ?debug=follow to show a panel of what following wants and what
-// the browser does; ?debug=off hides it again. Remembered for the browser tab.
+// the browser does; ?debug=off hides it again. Remembered on the device until ?debug=off.
 
 interface DebugFrame {
   state: string;
@@ -327,17 +327,22 @@ interface DebugFrame {
   touchIgnored: boolean;
 }
 
-function followDebug() {
-  let on = false;
+let debugOn = false;
+
+/** Reads ?debug=follow / ?debug=off when the app starts, on whichever page it opens. */
+export function rememberFollowDebug() {
+  const flag = new URLSearchParams(location.search).get("debug");
   try {
-    const flag = new URLSearchParams(location.search).get("debug");
-    if (flag === "follow") sessionStorage.setItem("debugFollow", "1");
-    if (flag === "off") sessionStorage.removeItem("debugFollow");
-    on = sessionStorage.getItem("debugFollow") === "1";
+    if (flag === "follow") localStorage.setItem("debugFollow", "1");
+    if (flag === "off") localStorage.removeItem("debugFollow");
+    debugOn = localStorage.getItem("debugFollow") === "1";
   } catch {
-    on = location.search.includes("debug=follow");
+    debugOn = flag === "follow";
   }
-  if (!on) return null;
+}
+
+function followDebug() {
+  if (!debugOn) return null;
 
   const panel = document.createElement("pre");
   panel.style.cssText =

@@ -20,11 +20,13 @@ import { clearSongAudio, pruneSongAudio } from "./lib/audio";
 import { audioStemPaths, readAudioStems } from "./lib/stems";
 import { applyPendingUpdateIfIdle, initServiceWorkerUpdates } from "./lib/pwaUpdate";
 import { libraryPersister } from "./lib/queryPersister";
+import { rememberFollowDebug } from "./hooks/useAudioFollow";
 import { useSongs } from "./lib/songs";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 initServiceWorkerUpdates();
+rememberFollowDebug();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -58,7 +60,10 @@ function ClearCacheOnSignOut() {
 function PruneSongAudio() {
   const { data, isFetchedAfterMount, isError } = useSongs();
   const inUse = data
-    ?.flatMap((song) => [song.audio_path ?? "", ...audioStemPaths(readAudioStems(song.audio_stems))])
+    ?.flatMap((song) => [
+      song.audio_path ?? "",
+      ...audioStemPaths(readAudioStems(song.audio_stems)),
+    ])
     .join("\n");
   useEffect(() => {
     // Only from a fresh list: the copy kept on the device may be out of date.
