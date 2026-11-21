@@ -41,7 +41,7 @@ import { INTROS, introFor } from "@/lib/intro";
 import { ordinalFret } from "@/lib/frets";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
-import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
+import { AUDIO_STEM_IDS, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import {
@@ -89,7 +89,6 @@ function SongForm({ song }: { song?: Song }) {
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
   const setAudio = useSetSongAudio();
-  const separate = useSeparateStems();
   // A recording that couldn't be uploaded when the song was first saved.
   const { state } = useLocation() as { state: { audioError?: string } | null };
   /** A recording to attach on save (a File), to take off (null), or no change (undefined). */
@@ -202,21 +201,9 @@ function SongForm({ song }: { song?: Song }) {
     }
   };
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    // The Mixer's "Split into parts" before the recording is saved: save, then split.
-    const split = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "split";
-    if (
-      split &&
-      hasAudioStems(readAudioStems(song?.audio_stems)) &&
-      !(await confirm({
-        title: "Replace the parts?",
-        message: "The parts there now are replaced by new ones split from the new recording.",
-        confirmLabel: "Save and split",
-      }))
-    )
-      return;
     const { youtube_url, intro, audio_transpose, singer, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
@@ -266,21 +253,6 @@ function SongForm({ song }: { song?: Song }) {
       );
       if (!attached) return;
     }
-    if (split) {
-      const started = await separate.mutateAsync(saved.id).then(
-        () => true,
-        (e: unknown) => {
-          const message = `The song is saved, but splitting couldn't start: ${
-            e instanceof Error ? e.message : "unknown error"
-          }`;
-          if (song) setAudioError(message);
-          else
-            navigate(`/songs/${saved.id}/edit`, { replace: true, state: { audioError: message } });
-          return false;
-        },
-      );
-      if (!started) return;
-    }
     if (setlist) {
       const added = await addToSetlist
         .mutateAsync({ setlistId: setlist.id, songIds: [saved.id] })
@@ -327,7 +299,7 @@ function SongForm({ song }: { song?: Song }) {
   };
 
   const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";
-  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending || separate.isPending;
+  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending;
   const error = save.error ?? remove.error ?? addToSetlist.error;
 
   return (
@@ -438,7 +410,12 @@ function SongForm({ song }: { song?: Song }) {
         </div>
 
         {(audio instanceof File || (song?.audio_path && audio !== null)) && (
-          <MixerFields song={song} audioPending={audio instanceof File} saving={busy} />
+          <MixerFields
+            song={song}
+            pendingAudio={audio instanceof File ? audio : null}
+            // Split attached the chosen recording itself: Save has nothing left to upload.
+            onAudioAttached={() => setAudioChange(undefined)}
+          />
         )}
       </div>
 
@@ -727,28 +704,28 @@ function AudioField({
 /**
  * The Mixer's parts: "Split into parts" has the server split the song's recording
  * into vocals, drums, bass, guitar, piano and other (see lib/stemJobs). Shown once
- * the song has a recording. When the song or its new recording isn't saved yet,
- * the button submits the form with intent "split": SongForm saves, then splits.
+ * the song has a recording. Independent of Save: a newly chosen recording is
+ * attached on its own first (nothing else in the form is saved), then split.
+ * A song that has never been saved has nowhere to attach parts yet.
  */
 function MixerFields({
   song,
-  audioPending,
-  saving,
+  pendingAudio,
+  onAudioAttached,
 }: {
   song?: Song;
-  /** A new recording is chosen but not saved yet. */
-  audioPending: boolean;
-  /** The form is saving (possibly to split right after). */
-  saving: boolean;
+  /** A new recording chosen in the form and not saved yet. */
+  pendingAudio: File | null;
+  onAudioAttached: () => void;
 }) {
   const stems = readAudioStems(song?.audio_stems);
   const hasStems = AUDIO_STEM_IDS.some((id) => stems[id]);
   const job = useStemJob(song?.id);
   const separate = useSeparateStems();
+  const attach = useSetSongAudio();
   const { confirm, dialog } = useConfirm();
-  const running = isActive(job.data) || separate.isPending;
-  const outdated = song ? stemsOutdated(song, job.data) : false;
-  const needsSave = !song || audioPending;
+  const running = isActive(job.data) || separate.isPending || attach.isPending;
+  const outdated = song && !pendingAudio ? stemsOutdated(song, job.data) : false;
 
   // A failed separation is shown until you leave the editor; once seen, it isn't
   // shown again (a failure while you were away still shows the next time).
@@ -784,38 +761,55 @@ function MixerFields({
       if (!confirmed) return;
     }
     separate.reset();
+    attach.reset();
+    if (pendingAudio) {
+      const attached = await attach
+        .mutateAsync({ song, file: pendingAudio })
+        .then(() => true)
+        .catch(() => false);
+      if (!attached) return;
+      onAudioAttached();
+    }
     separate.mutate(song.id);
   };
 
-  const status: { text: string; tone: "muted" | "error" | "warn" } | null = separate.error
-    ? { text: separate.error.message, tone: "error" }
-    : needsSave
-      ? { text: "Saves the song, then splits it. Takes 1–2 minutes.", tone: "muted" }
-      : job.data?.status === "saving"
-        ? { text: "Saving the parts…", tone: "muted" }
-        : running
-          ? {
-              text: "Splitting… usually 1–2 minutes. You can leave this page; the parts attach themselves.",
-              tone: "muted",
-            }
-          : showFailure
-            ? { text: job.data?.error || "Splitting failed. Try again.", tone: "error" }
-            : outdated
-              ? {
-                  text: "These parts are from an older recording. Split again to match the new one.",
-                  tone: "warn",
-                }
-              : hasStems
-                ? { text: "Parts ready: open the song, then ⋯ → Mixer.", tone: "muted" }
-                : null;
+  const status: { text: string; tone: "muted" | "error" | "warn" } | null = attach.error
+    ? { text: `Couldn't upload the recording: ${attach.error.message}`, tone: "error" }
+    : separate.error
+      ? { text: separate.error.message, tone: "error" }
+      : !song
+        ? { text: "Save the song first, then split its recording into parts.", tone: "muted" }
+        : attach.isPending
+          ? { text: "Uploading the recording…", tone: "muted" }
+          : pendingAudio
+            ? {
+                text: "Attaches the chosen recording to the song now, then splits it (1–2 minutes).",
+                tone: "muted",
+              }
+            : job.data?.status === "saving"
+              ? { text: "Saving the parts…", tone: "muted" }
+              : running
+                ? {
+                    text: "Splitting… usually 1–2 minutes. You can leave this page; the parts attach themselves.",
+                    tone: "muted",
+                  }
+                : showFailure
+                  ? { text: job.data?.error || "Splitting failed. Try again.", tone: "error" }
+                  : outdated
+                    ? {
+                        text: "These parts are from an older recording. Split again to match the new one.",
+                        tone: "warn",
+                      }
+                    : hasStems
+                      ? { text: "Parts ready: open the song, then ⋯ → Mixer.", tone: "muted" }
+                      : null;
 
   const label = running ? "Splitting…" : hasStems ? "Split again" : "Split into parts";
-  const icon =
-    running || saving ? (
-      <LoaderCircle className="size-4 animate-spin" aria-hidden />
-    ) : (
-      <Wand2 className="size-4" aria-hidden />
-    );
+  const icon = running ? (
+    <LoaderCircle className="size-4 animate-spin" aria-hidden />
+  ) : (
+    <Wand2 className="size-4" aria-hidden />
+  );
 
   return (
     <div className="mt-4 rounded-3xl border border-stone-300 p-4 dark:border-stone-700">
@@ -831,27 +825,14 @@ function MixerFields({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        {needsSave ? (
-          // Submits the form: SongForm saves the song and its recording, then splits.
-          <button
-            type="submit"
-            name="intent"
-            value="split"
-            disabled={saving}
-            className={primaryButton}
-          >
-            {icon} Split into parts
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={running}
-            onClick={() => void startSeparating()}
-            className={primaryButton}
-          >
-            {icon} {label}
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={!song || running}
+          onClick={() => void startSeparating()}
+          className={primaryButton}
+        >
+          {icon} {label}
+        </button>
         {status && (
           <p
             className={`min-w-0 flex-1 basis-60 text-sm ${

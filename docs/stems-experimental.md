@@ -74,7 +74,7 @@ Floating mixer for Demucs stems, split automatically on Replicate (below). Manua
 ### 2. Editor: Mixer section
 
 - **Mixer** section in [`SongEditor.tsx`](../src/pages/SongEditor.tsx) (`MixerFields`), shown once the song has a recording (saved, or just chosen)
-- **Split into parts** starts a Replicate job; if the song or its new recording isn't saved yet, the button submits the form, which saves and then splits
+- **Split into parts** starts a Replicate job, independent of Save: a newly chosen recording is attached on its own first (the rest of the form isn't saved), then split. A song never saved yet has to be saved first
 - The editor no longer offers an "Audio plays in" key picker (the `audio_transpose` column stays; the Mixer and player keep their own key controls)
 
 ### 3. Playback engine
@@ -100,7 +100,7 @@ Decision (2026-11-20): **Replicate**, triggered by a button (never automatically
 ### How it works
 
 ```text
-Editor → Mixer → [Split into parts]  (owner; saves the song first if needed)
+Editor → Mixer → [Split into parts]  (owner; attaches a newly chosen recording first)
   → stems-start (edge function, checks login + ownership + daily limit + one job per song)
       inserts stem_jobs row, makes a 1-hour signed URL to the private MP3,
       creates a Replicate prediction (ryan5453/demucs, htdemucs_6s, MP3 192 kbps)
