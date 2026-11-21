@@ -253,13 +253,15 @@ describe("StemMixer", () => {
     expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
 
-    // Off again soon after: no second regroup yet.
-    piano!.currentTime = 6;
+    // Playing on from there, then off again soon after: no second regroup yet.
+    lead!.currentTime = 7;
+    guitar!.currentTime = 7;
+    piano!.currentTime = 8;
     mixer.syncDrift(start + 2000);
-    expect(piano!.currentTime).toBe(6);
+    expect(piano!.currentTime).toBe(8);
     mixer.syncDrift(start + 6000);
     await started();
-    expect(piano!.currentTime).toBe(5);
+    expect(piano!.currentTime).toBe(7);
     expect(mixer.syncStats.regroups).toBe(2);
     mixer.destroy();
   });
@@ -317,6 +319,54 @@ describe("StemMixer", () => {
     mixer.setStemSoloed("vocals", true);
     expect(FakeAudio.instances.map((a) => a.muted)).toEqual([false, true, true]);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
+    mixer.destroy();
+  });
+
+  it("keeps its own time when the stems report none while playing (iPhone)", async () => {
+    const mixer = await threeStems();
+    mixer.seek(2);
+    mixer.play();
+    await started();
+    // The stems play on but stay at the time they were started from.
+    const t0 = mixer.currentTime;
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(t0).toBeGreaterThanOrEqual(2);
+    expect(mixer.currentTime).toBeGreaterThan(t0 + 0.03);
+    mixer.syncDrift();
+    expect(mixer.syncStats.clock).toBe("own");
+
+    // Paused: the time stays where it got to, and playing goes on from there.
+    mixer.pause();
+    const paused = mixer.currentTime;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(mixer.currentTime).toBe(paused);
+    mixer.destroy();
+  });
+
+  it("uses the stems' own time once it moves", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    await started();
+    FakeAudio.instances[0]!.currentTime = 3;
+    expect(mixer.currentTime).toBe(3);
+    mixer.syncDrift();
+    expect(mixer.syncStats.clock).toBe("stems");
+    mixer.destroy();
+  });
+
+  it("ends the song by its own clock when the stems report no time", async () => {
+    let ended = 0;
+    const mixer = await StemMixer.create(
+      { vocals: new Blob(["v"]), guitar: new Blob(["g"]) },
+      { onEnd: () => ended++ },
+    );
+    mixer.seek(11.99);
+    mixer.play();
+    await started();
+    mixer.syncDrift(performance.now() + 1000);
+    expect(ended).toBe(1);
+    expect(mixer.isPlaying).toBe(false);
+    expect(mixer.currentTime).toBe(0);
     mixer.destroy();
   });
 

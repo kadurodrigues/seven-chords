@@ -46,6 +46,8 @@ export interface SyncStats {
   /** Each stem's smoothed drift from the lead, in ms (the lead is 0). */
   drift: number[];
   settling: boolean;
+  /** Where the time comes from: the stems' own clock, or the mixer's (see currentTime). */
+  clock: "stems" | "own";
 }
 
 export type StemBlobs = Partial<Record<AudioStemId, Blob>>;
@@ -86,7 +88,19 @@ export class StemMixer implements TimedPlayer {
   private lastRegroup = -Infinity;
   private smoothed: (number | undefined)[] = [];
   private lastRateChange: number[] = [];
-  private stats: SyncStats = { regroups: 0, rateChanges: 0, drift: [], settling: true };
+  private stats: SyncStats = {
+    regroups: 0,
+    rateChanges: 0,
+    drift: [],
+    settling: true,
+    clock: "stems",
+  };
+  /**
+   * The mixer's own clock: the time the stems were started together from, and
+   * when (performance.now()); null while they aren't playing. See currentTime.
+   */
+  private startedFrom = 0;
+  private startedAt: number | null = null;
   private disposed = false;
   private currentSemitones = 0;
   private pendingTime = 0;
@@ -150,11 +164,29 @@ export class StemMixer implements TimedPlayer {
     return this.playing;
   }
 
+  /**
+   * Seconds into the song. The lead stem's own time when it's moving; otherwise
+   * the mixer's clock, counted from when the stems were started together. On
+   * iPhone, stems that were paused, seeked and restarted by code can keep playing
+   * while reporting 0, which froze the progress bar and the page following it.
+   */
   get currentTime(): number {
     if (this.currentSemitones !== 0 && this.shifted) return this.shifted.currentTime;
     const lead = this.channels[0]?.element;
-    if (!lead) return this.pendingTime;
-    return Math.min(this.duration, lead.currentTime);
+    if (!lead || this.startedAt === null) return this.pendingTime;
+    return Math.min(this.duration, this.stemClockWorks() ? lead.currentTime : this.ownClock());
+  }
+
+  private ownClock(now = performance.now()): number {
+    return this.startedAt === null
+      ? this.pendingTime
+      : this.startedFrom + Math.max(0, now - this.startedAt) / 1000;
+  }
+
+  /** Whether the lead stem's time has moved on since they were started together. */
+  private stemClockWorks(): boolean {
+    const lead = this.channels[0]?.element;
+    return Boolean(lead) && lead!.currentTime > this.startedFrom + 0.25;
   }
 
   getStemGain(id: AudioStemId): number {
@@ -283,6 +315,7 @@ export class StemMixer implements TimedPlayer {
     if (!this.playing) return;
     this.cancelAlign();
     this.pendingTime = this.currentTime;
+    this.startedAt = null;
     this.playing = false;
     for (const ch of this.channels) {
       if (!ch.element.paused) ch.element.pause();
@@ -306,8 +339,16 @@ export class StemMixer implements TimedPlayer {
    * the readings, eases small drift by speed and only rarely seeks them all.
    */
   syncDrift(now = performance.now()) {
-    if (this.currentSemitones !== 0 || this.channels.length < 2 || !this.playing) return;
-    if (this.aligning) return;
+    if (this.currentSemitones !== 0 || !this.playing || this.aligning) return;
+    const stemClock = this.startedAt === null || this.stemClockWorks();
+    this.stats.clock = stemClock ? "stems" : "own";
+    // Without the stems' own time there's nothing to line up by, and no "ended"
+    // to count on either: the mixer's clock says when the song is over.
+    if (!stemClock) {
+      if (this.ownClock(now) >= this.duration) this.finish();
+      return;
+    }
+    if (this.channels.length < 2) return;
     this.keepElementsRunning();
     const busy = this.channels.some(
       (ch) => ch.element.paused || ch.element.seeking || ch.element.readyState < HAVE_FUTURE_DATA,
@@ -348,7 +389,7 @@ export class StemMixer implements TimedPlayer {
   /** Seeks every stem to the lead's position at once, so they rebuffer and restart together. */
   regroup(now = performance.now()) {
     if (this.currentSemitones !== 0 || this.aligning) return;
-    const at = this.channels[0]?.element.currentTime ?? this.pendingTime;
+    const at = this.currentTime;
     this.lastRegroup = now;
     this.stats.regroups++;
     if (this.playing) void this.align(at);
@@ -365,6 +406,8 @@ export class StemMixer implements TimedPlayer {
   private async align(at: number) {
     const run = ++this.alignRun;
     this.aligning = true;
+    this.pendingTime = at;
+    this.startedAt = null;
     this.setAligningMute(true);
     for (const ch of this.channels) if (!ch.element.paused) ch.element.pause();
     this.seekElements(at);
@@ -374,6 +417,8 @@ export class StemMixer implements TimedPlayer {
     this.setAligningMute(false);
     if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
     this.resetSync();
+    this.startedFrom = at;
+    this.startedAt = performance.now();
     for (const ch of this.channels) {
       void ch.element.play().catch(() => {
         if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
@@ -487,11 +532,18 @@ export class StemMixer implements TimedPlayer {
     if (this.currentSemitones !== 0 || !this.playing) return;
     const lead = this.channels[0]?.element;
     if (!lead || !lead.ended) return;
+    this.finish();
+  };
+
+  /** The song played to its end: back to the start, stopped. */
+  private finish() {
     this.playing = false;
+    this.startedAt = null;
     this.pendingTime = 0;
+    for (const ch of this.channels) if (!ch.element.paused) ch.element.pause();
     this.seekElements(0);
     this.callbacks.onEnd();
-  };
+  }
 
   private readonly handleElementPause = () => {
     if (this.currentSemitones !== 0 || !this.playing || this.aligning) return;

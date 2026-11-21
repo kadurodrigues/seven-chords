@@ -466,8 +466,8 @@ export function StemMixerPlayer({
           </p>
           {SHOW_SYNC && sync && (
             <p className="mt-1 font-mono text-[11px] leading-snug text-emerald-600">
-              sync {sync.settling ? "settling" : "on"} · regroups {sync.regroups} · nudges{" "}
-              {sync.rateChanges} · drift ms {sync.drift.join(" ")}
+              clock {sync.clock} · sync {sync.settling ? "settling" : "on"} · regroups{" "}
+              {sync.regroups} · nudges {sync.rateChanges} · drift ms {sync.drift.join(" ")}
             </p>
           )}
 
