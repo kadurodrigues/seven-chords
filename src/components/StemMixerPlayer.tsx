@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FloatingWindow } from "@/components/FloatingWindow";
 import { useStoredState } from "@/hooks/useStoredState";
 import { isSongAudioSaved, loadSongAudio } from "@/lib/audio";
+import type { AudioLink } from "@/lib/audioSync";
 import { transposeChord } from "@/lib/chords";
 import { StemMixer } from "@/lib/stemMixer";
 import {
@@ -65,6 +66,7 @@ export function StemMixerPlayer({
   chordSemitones,
   defaultSemitones,
   onClose,
+  onLink,
 }: {
   stems: AudioStems;
   title: string;
@@ -72,6 +74,8 @@ export function StemMixerPlayer({
   chordSemitones: number;
   defaultSemitones: number;
   onClose: () => void;
+  /** Lets the song page follow the mixer (scrolling, highlight, toolbar), as with AudioPlayer. */
+  onLink?: (link: AudioLink | null) => void;
 }) {
   const stemKey = audioStemPaths(stems).join("|");
   const [changed, setChanged] = useStoredState<{ from: number; to: number } | null>(
@@ -231,6 +235,48 @@ export function StemMixerPlayer({
       setPlaying(true);
     }
   }, [status]);
+
+  const playFrom = useCallback(
+    (seconds: number) => {
+      unlockAudioSession();
+      const m = mixer.current;
+      if (!m) {
+        if (status !== "loading") return;
+        queued.current = { from: seconds };
+        setTime(seconds);
+        setPlaying(true);
+        return;
+      }
+      m.seek(seconds);
+      setTime(seconds);
+      if (!m.isPlaying) {
+        m.play();
+        setPlaying(true);
+      }
+    },
+    [status],
+  );
+
+  // The toolbar's "play without sound": the whole mix, leaving each part's mute alone.
+  const silent = masterVolume === 0;
+  const toggleSilent = useCallback(
+    () => setMasterVolume((v) => (v > 0 ? 0 : 1)),
+    [setMasterVolume],
+  );
+
+  useEffect(() => {
+    onLink?.({
+      status,
+      error: error || undefined,
+      player: status === "ready" ? mixer.current : null,
+      playing,
+      toggle,
+      playFrom,
+      muted: silent,
+      toggleMute: toggleSilent,
+    });
+  }, [onLink, status, error, playing, toggle, playFrom, silent, toggleSilent]);
+  useEffect(() => () => onLink?.(null), [onLink]);
 
   const seek = (seconds: number) => {
     mixer.current?.seek(seconds);

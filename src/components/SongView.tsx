@@ -162,6 +162,7 @@ export function SongView({
   const online = useOnline();
   const [audioLink, setAudioLink] = useState<AudioLink | null>(null);
   const [youtubeLink, setYoutubeLink] = useState<AudioLink | null>(null);
+  const [mixLink, setMixLink] = useState<AudioLink | null>(null);
   const [followAudio, setFollowAudio] = useStoredState("followAudio", true);
   const [highlightLine, setHighlightLine] = useStoredState("highlightLine", true);
   const [marking, setMarking] = useState<Marking | null>(null);
@@ -169,10 +170,12 @@ export function SongView({
   const sheet = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
 
-  // Active recording driving the toolbar and auto-scroll: YouTube while its window is
-  // open, the song's audio file when it has one (or sync marks), otherwise a YouTube
-  // video kept loaded for songs synced to YouTube alone.
+  // Active recording driving the toolbar and auto-scroll: the Mixer while it's open,
+  // YouTube while its window is open, the song's audio file when it has one (or sync
+  // marks), otherwise a YouTube video kept loaded for songs synced to YouTube alone.
+  // The Mixer's parts are split from the recording, so they share its sync marks.
   const media =
+    (mixing && mixLink && mixLink.status !== "error" ? mixLink : null) ||
     (listening && youtubeLink) ||
     (audioLink && audioLink.status !== "error" ? audioLink : null) ||
     (!audioPath && youtubeLink) ||
@@ -213,6 +216,13 @@ export function SongView({
   const linkAudio = useCallback(
     (link: AudioLink | null) => {
       setAudioLink(link);
+      if (link && link.status !== "error") setPlaying(false);
+    },
+    [setPlaying],
+  );
+  const linkMix = useCallback(
+    (link: AudioLink | null) => {
+      setMixLink(link);
       if (link && link.status !== "error") setPlaying(false);
     },
     [setPlaying],
@@ -662,6 +672,7 @@ export function SongView({
           chordSemitones={nearest(transpose)}
           defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeStems}
+          onLink={linkMix}
         />
       )}
       {/* A song synced to YouTube keeps the player loaded for the toolbar, window or not. */}
