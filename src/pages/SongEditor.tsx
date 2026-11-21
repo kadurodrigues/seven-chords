@@ -39,23 +39,15 @@ import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
 import { INTROS, introFor } from "@/lib/intro";
 import { ordinalFret } from "@/lib/frets";
-import { keyOptions } from "@/lib/keys";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
-import {
-  AUDIO_STEM_IDS,
-  AUDIO_STEM_LABELS,
-  readAudioStems,
-  stemIdFromFileName,
-  type AudioStemId,
-} from "@/lib/stems";
+import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import {
   useDeleteSong,
   useSaveSong,
   useSetSongAudio,
-  useSetSongStems,
   useSong,
   type Song,
   type SongFields,
@@ -97,6 +89,7 @@ function SongForm({ song }: { song?: Song }) {
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
   const setAudio = useSetSongAudio();
+  const separate = useSeparateStems();
   // A recording that couldn't be uploaded when the song was first saved.
   const { state } = useLocation() as { state: { audioError?: string } | null };
   /** A recording to attach on save (a File), to take off (null), or no change (undefined). */
@@ -209,9 +202,21 @@ function SongForm({ song }: { song?: Song }) {
     }
   };
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
+    // The Mixer's "Split into parts" before the recording is saved: save, then split.
+    const split = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "split";
+    if (
+      split &&
+      hasAudioStems(readAudioStems(song?.audio_stems)) &&
+      !(await confirm({
+        title: "Replace the parts?",
+        message: "The parts there now are replaced by new ones split from the new recording.",
+        confirmLabel: "Save and split",
+      }))
+    )
+      return;
     const { youtube_url, intro, audio_transpose, singer, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
@@ -261,6 +266,21 @@ function SongForm({ song }: { song?: Song }) {
       );
       if (!attached) return;
     }
+    if (split) {
+      const started = await separate.mutateAsync(saved.id).then(
+        () => true,
+        (e: unknown) => {
+          const message = `The song is saved, but splitting couldn't start: ${
+            e instanceof Error ? e.message : "unknown error"
+          }`;
+          if (song) setAudioError(message);
+          else
+            navigate(`/songs/${saved.id}/edit`, { replace: true, state: { audioError: message } });
+          return false;
+        },
+      );
+      if (!started) return;
+    }
     if (setlist) {
       const added = await addToSetlist
         .mutateAsync({ setlistId: setlist.id, songIds: [saved.id] })
@@ -307,7 +327,7 @@ function SongForm({ song }: { song?: Song }) {
   };
 
   const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";
-  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending;
+  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending || separate.isPending;
   const error = save.error ?? remove.error ?? addToSetlist.error;
 
   return (
@@ -414,13 +434,12 @@ function SongForm({ song }: { song?: Song }) {
               setAudioError("");
             }}
             error={audioError}
-            songKey={fields.key.trim() || keyGuess || ""}
-            semitones={fields.audio_transpose}
-            onSemitonesChange={(value) => set("audio_transpose", value)}
           />
         </div>
 
-        {song && <StemFields song={song} audioPending={audio !== undefined} />}
+        {(audio instanceof File || (song?.audio_path && audio !== null)) && (
+          <MixerFields song={song} audioPending={audio instanceof File} saving={busy} />
+        )}
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -627,20 +646,12 @@ function AudioField({
   change,
   onChange,
   error,
-  songKey,
-  semitones,
-  onSemitonesChange,
 }: {
   /** Whether the saved song has a recording. */
   attached: boolean;
   change: File | null | undefined;
   onChange: (change: File | null | undefined) => void;
   error: string;
-  /** The key the song (and so the audio) is in, to name the keys it can play in. */
-  songKey: string;
-  /** The key the audio plays in, as half steps from the song's key. */
-  semitones: number;
-  onSemitonesChange: (semitones: number) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
@@ -704,7 +715,6 @@ function AudioField({
           </button>
         )}
       </div>
-      {has && <AudioKeyField songKey={songKey} value={semitones} onChange={onSemitonesChange} />}
       {(problem || error) && (
         <p className="mt-2 px-4 text-sm text-red-600 dark:text-red-400" role="alert">
           {problem || error}
@@ -715,24 +725,35 @@ function AudioField({
 }
 
 /**
- * Experimental Demucs stems. "Separate stems" has the server split the saved
- * recording (see lib/stemJobs); stems can also be uploaded by hand, which saves as
- * soon as a file is chosen. Either way the song must already exist.
+ * The Mixer's parts: "Split into parts" has the server split the song's recording
+ * into vocals, drums, bass, guitar, piano and other (see lib/stemJobs). Shown once
+ * the song has a recording. When the song or its new recording isn't saved yet,
+ * the button submits the form with intent "split": SongForm saves, then splits.
  */
-function StemFields({ song, audioPending }: { song: Song; audioPending: boolean }) {
-  const setStems = useSetSongStems();
-  const stems = readAudioStems(song.audio_stems);
+function MixerFields({
+  song,
+  audioPending,
+  saving,
+}: {
+  song?: Song;
+  /** A new recording is chosen but not saved yet. */
+  audioPending: boolean;
+  /** The form is saving (possibly to split right after). */
+  saving: boolean;
+}) {
+  const stems = readAudioStems(song?.audio_stems);
   const hasStems = AUDIO_STEM_IDS.some((id) => stems[id]);
-  const job = useStemJob(song.id);
+  const job = useStemJob(song?.id);
   const separate = useSeparateStems();
   const { confirm, dialog } = useConfirm();
   const running = isActive(job.data) || separate.isPending;
-  const outdated = stemsOutdated(song, job.data);
+  const outdated = song ? stemsOutdated(song, job.data) : false;
+  const needsSave = !song || audioPending;
 
   // A failed separation is shown until you leave the editor; once seen, it isn't
   // shown again (a failure while you were away still shows the next time).
   const failedJobId = job.data?.status === "error" ? job.data.id : null;
-  const seenKey = `stemFailureSeen:${song.id}`;
+  const seenKey = `stemFailureSeen:${song?.id ?? ""}`;
   const [seenFailure] = useState(() => {
     try {
       return localStorage.getItem(seenKey);
@@ -753,10 +774,11 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
   const showFailure = failedJobId !== null && failedJobId !== seenFailure;
 
   const startSeparating = async () => {
+    if (!song) return;
     if (hasStems) {
       const confirmed = await confirm({
         title: "Replace the parts?",
-        message: "The parts attached now are replaced by new ones split from the song's recording.",
+        message: "The parts there now are replaced by new ones split from the song's recording.",
         confirmLabel: "Split again",
       });
       if (!confirmed) return;
@@ -765,122 +787,42 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
     separate.mutate(song.id);
   };
 
-  const canSeparate = Boolean(song.audio_path) && !audioPending && !running;
-  const separateStatus: { text: string; tone: "muted" | "error" | "warn" } | null = separate.error
+  const status: { text: string; tone: "muted" | "error" | "warn" } | null = separate.error
     ? { text: separate.error.message, tone: "error" }
-    : !song.audio_path
-      ? { text: "Add a recording above and save the song first.", tone: "muted" }
-      : audioPending
-        ? { text: "Save the song first, so the new recording is the one separated.", tone: "muted" }
-        : job.data?.status === "saving"
-          ? { text: "Saving the parts…", tone: "muted" }
-          : running
-            ? {
-                text: "Splitting… usually 1–2 minutes. You can leave this page; the parts attach themselves.",
-                tone: "muted",
-              }
-            : showFailure
-              ? { text: job.data?.error || "Splitting failed. Try again.", tone: "error" }
-              : outdated
-                ? {
-                    text: "These parts are from an older recording. Split again to match the new one.",
-                    tone: "warn",
-                  }
-                : job.data?.status === "ready" && hasStems
-                  ? { text: "Parts ready: open the song, then ⋯ → Mixer.", tone: "muted" }
-                  : null;
-  const [busy, setBusy] = useState<AudioStemId | "all" | null>(null);
-  const [error, setError] = useState("");
-  const [hint, setHint] = useState("");
-  const [dragging, setDragging] = useState(false);
-  const manyInput = useRef<HTMLInputElement>(null);
+    : needsSave
+      ? { text: "Saves the song, then splits it. Takes 1–2 minutes.", tone: "muted" }
+      : job.data?.status === "saving"
+        ? { text: "Saving the parts…", tone: "muted" }
+        : running
+          ? {
+              text: "Splitting… usually 1–2 minutes. You can leave this page; the parts attach themselves.",
+              tone: "muted",
+            }
+          : showFailure
+            ? { text: job.data?.error || "Splitting failed. Try again.", tone: "error" }
+            : outdated
+              ? {
+                  text: "These parts are from an older recording. Split again to match the new one.",
+                  tone: "warn",
+                }
+              : hasStems
+                ? { text: "Parts ready: open the song, then ⋯ → Mixer.", tone: "muted" }
+                : null;
 
-  const apply = async (changes: Partial<Record<AudioStemId, File | null>>) => {
-    setError("");
-    const ids = AUDIO_STEM_IDS.filter((id) => id in changes);
-    setBusy(ids.length === 1 ? ids[0]! : "all");
-    await setStems.mutateAsync({ song, changes }).then(
-      () => undefined,
-      (e: unknown) => {
-        setError(e instanceof Error ? e.message : "Couldn't update the parts.");
-      },
+  const label = running ? "Splitting…" : hasStems ? "Split again" : "Split into parts";
+  const icon =
+    running || saving ? (
+      <LoaderCircle className="size-4 animate-spin" aria-hidden />
+    ) : (
+      <Wand2 className="size-4" aria-hidden />
     );
-    setBusy(null);
-  };
-
-  const pick = (id: AudioStemId, file: File | undefined) => {
-    if (!file) return;
-    const why = audioFileProblem(file);
-    if (why) {
-      setError(why);
-      return;
-    }
-    setHint("");
-    void apply({ [id]: file });
-  };
-
-  const pickMany = (list: FileList | File[] | null) => {
-    const files = list ? [...list] : [];
-    if (files.length === 0) return;
-    const changes: Partial<Record<AudioStemId, File>> = {};
-    const unmatched: string[] = [];
-    for (const file of files) {
-      const why = audioFileProblem(file);
-      if (why) {
-        setError(`${file.name}: ${why}`);
-        continue;
-      }
-      const id = stemIdFromFileName(file.name);
-      if (!id) {
-        unmatched.push(file.name);
-        continue;
-      }
-      changes[id] = file;
-    }
-    const matched = AUDIO_STEM_IDS.filter((id) => changes[id]).map((id) => AUDIO_STEM_LABELS[id]);
-    const notes: string[] = [];
-    if (matched.length) notes.push(`Uploading ${matched.join(", ")}.`);
-    if (unmatched.length)
-      notes.push(
-        `Skipped ${unmatched.join(", ")} — the filename needs vocals, drums, bass, guitar, piano or other.`,
-      );
-    if (files.length > 1 && matched.length <= 1)
-      notes.push("Tip: in the file dialog, ⌘-click (Mac) or Ctrl-click to select several files.");
-    setHint(notes.join(" "));
-    setError("");
-    if (Object.keys(changes).length) void apply(changes);
-  };
-
-  const smallButton =
-    "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200/70 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800";
 
   return (
-    <div
-      className={`mt-4 rounded-3xl border border-dashed p-4 dark:border-stone-700 ${
-        dragging ? "border-amber-500 bg-amber-50/60 dark:bg-amber-500/10" : "border-stone-300"
-      }`}
-      onDragEnter={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragOver={(e) => e.preventDefault()}
-      onDragLeave={(e) => {
-        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-        setDragging(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        if (busy !== null || running) return;
-        pickMany(e.dataTransfer.files);
-      }}
-    >
+    <div className="mt-4 rounded-3xl border border-stone-300 p-4 dark:border-stone-700">
       <div className="flex items-start gap-3">
         <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
         <div className="min-w-0">
-          <p className="font-semibold text-stone-800 dark:text-stone-100">
-            Parts <span className="font-normal text-stone-500">(experimental)</span>
-          </p>
+          <p className="font-semibold text-stone-800 dark:text-stone-100">Mixer</p>
           <p className="mt-0.5 text-sm text-stone-500">
             Split the recording into vocals, drums, bass, guitar, piano and other, to rehearse with
             your part muted or on its own.
@@ -889,132 +831,42 @@ function StemFields({ song, audioPending }: { song: Song; audioPending: boolean 
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button
-          type="button"
-          disabled={!canSeparate}
-          onClick={() => void startSeparating()}
-          className={primaryButton}
-        >
-          {running ? (
-            <LoaderCircle className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <Wand2 className="size-4" aria-hidden />
-          )}
-          {running ? "Splitting…" : hasStems ? "Split again" : "Split into parts"}
-        </button>
-        {separateStatus && (
+        {needsSave ? (
+          // Submits the form: SongForm saves the song and its recording, then splits.
+          <button
+            type="submit"
+            name="intent"
+            value="split"
+            disabled={saving}
+            className={primaryButton}
+          >
+            {icon} Split into parts
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={running}
+            onClick={() => void startSeparating()}
+            className={primaryButton}
+          >
+            {icon} {label}
+          </button>
+        )}
+        {status && (
           <p
             className={`min-w-0 flex-1 basis-60 text-sm ${
-              separateStatus.tone === "error"
+              status.tone === "error"
                 ? "text-red-600 dark:text-red-400"
-                : separateStatus.tone === "warn"
+                : status.tone === "warn"
                   ? "text-amber-700 dark:text-amber-400"
                   : "text-stone-500"
             }`}
-            role={separateStatus.tone === "error" ? "alert" : "status"}
+            role={status.tone === "error" ? "alert" : "status"}
           >
-            {separateStatus.text}
+            {status.text}
           </p>
         )}
       </div>
-
-      <details className="group mt-4">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-stone-600 dark:text-stone-300">
-          <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
-          Upload parts yourself
-        </summary>
-        <div className="mt-2 flex flex-wrap items-start gap-3">
-          <p className="min-w-0 flex-1 basis-60 text-sm text-stone-500">
-            From your own Demucs <span className="font-medium">htdemucs_6s</span> run: drop all six
-            files here, or add them at once (⌘-click to multi-select). Each row also takes one file.
-            Saves immediately.
-          </p>
-          <input
-            ref={manyInput}
-            type="file"
-            accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-            multiple
-            className="hidden"
-            disabled={busy !== null || running}
-            onChange={(e) => {
-              pickMany(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <button
-            type="button"
-            disabled={busy !== null || running}
-            onClick={() => manyInput.current?.click()}
-            className={smallButton}
-            title="Select all six Demucs files together (vocals, drums, bass, guitar, piano, other)"
-          >
-            <Upload className="size-4" aria-hidden />
-            {busy === "all" ? "Uploading…" : "Add several"}
-          </button>
-        </div>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-          {AUDIO_STEM_IDS.map((id) => {
-            const attached = Boolean(stems[id]);
-            const inputId = `stem-${id}`;
-            return (
-              <li
-                key={id}
-                className="flex min-h-11 items-center gap-2 rounded-full border border-stone-300 py-1 pr-1 pl-4 dark:border-stone-700"
-              >
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-stone-700 dark:text-stone-200">
-                  {AUDIO_STEM_LABELS[id]}
-                  <span className="ml-2 font-normal text-stone-400">
-                    {busy === id || (busy === "all" && !attached)
-                      ? "Uploading…"
-                      : attached
-                        ? "Attached"
-                        : "Optional"}
-                  </span>
-                </span>
-                <input
-                  id={inputId}
-                  type="file"
-                  accept="audio/mpeg,audio/mp4,.mp3,.m4a"
-                  className="hidden"
-                  disabled={busy !== null || running}
-                  onChange={(e) => {
-                    pick(id, e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={busy !== null || running}
-                  onClick={() => document.getElementById(inputId)?.click()}
-                  className={smallButton}
-                >
-                  <Upload className="size-4" aria-hidden /> {attached ? "Replace" : "Choose"}
-                </button>
-                {attached && (
-                  <button
-                    type="button"
-                    disabled={busy !== null || running}
-                    onClick={() => void apply({ [id]: null })}
-                    className={smallButton}
-                    aria-label={`Remove ${AUDIO_STEM_LABELS[id]}`}
-                    title={`Remove ${AUDIO_STEM_LABELS[id]}`}
-                  >
-                    <Trash2 className="size-4" aria-hidden />
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </details>
-      {(error || hint) && (
-        <p
-          className={`mt-2 px-1 text-sm ${error ? "text-red-600 dark:text-red-400" : "text-stone-500"}`}
-          role={error ? "alert" : undefined}
-        >
-          {error || hint}
-        </p>
-      )}
       {dialog}
     </div>
   );
@@ -1032,54 +884,6 @@ function SingerField({ value, onChange }: { value: string; onChange: (value: str
         onChange={(e) => onChange(e.target.value)}
         placeholder="Singer (optional)"
         maxLength={100}
-      />
-    </label>
-  );
-}
-
-/** The key the audio plays in: named keys when the song has a key, half steps otherwise. */
-function AudioKeyField({
-  songKey,
-  value,
-  onChange,
-}: {
-  songKey: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  const keys = keyOptions(songKey);
-  const offset = (n: number) => (n > 0 ? `+${n}` : `${n}`);
-  const options =
-    keys.length > 0
-      ? [...keys]
-          .sort((a, b) => a.transpose - b.transpose)
-          .map((k) => ({
-            value: k.transpose,
-            label:
-              k.transpose === 0 ? `${k.name} (as recorded)` : `${k.name} (${offset(k.transpose)})`,
-          }))
-      : Array.from({ length: 12 }, (_, i) => i - 5).map((n) => ({
-          value: n,
-          label: n === 0 ? "As recorded" : `${offset(n)} half steps`,
-        }));
-  return (
-    <label className="relative mt-2 ml-4 inline-flex h-10 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
-      <span className="text-sm text-stone-500 dark:text-stone-400">Audio plays in</span>
-      <select
-        className="h-full cursor-pointer appearance-none rounded-r-full bg-transparent pr-10 font-semibold outline-none"
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        aria-label="Key the audio plays in"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        className="pointer-events-none absolute right-4 size-4 text-stone-500"
-        aria-hidden
       />
     </label>
   );

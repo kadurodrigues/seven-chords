@@ -39,22 +39,3 @@ export function audioStemPaths(stems: AudioStems): string[] {
 export function hasAudioStems(stems: AudioStems): boolean {
   return audioStemPaths(stems).length > 0;
 }
-
-/**
- * Guess which stem a Demucs output file is from its name (e.g. guitar.mp3,
- * 01-song_vocals.mp3).
- */
-export function stemIdFromFileName(name: string): AudioStemId | null {
-  const base = name
-    .toLowerCase()
-    .replace(/^.*[/\\]/, "")
-    .replace(/\.[a-z0-9]+$/, "");
-  const exact = AUDIO_STEM_IDS.find(
-    (id) =>
-      base === id || base.endsWith(`-${id}`) || base.endsWith(`_${id}`) || base.endsWith(`.${id}`),
-  );
-  if (exact) return exact;
-  // Prefer longer ids first so "guitar" wins over a stray "tar" etc.
-  const byLength = [...AUDIO_STEM_IDS].sort((a, b) => b.length - a.length);
-  return byLength.find((id) => new RegExp(`(?:^|[^a-z])${id}(?:[^a-z]|$)`).test(base)) ?? null;
-}

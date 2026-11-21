@@ -36,13 +36,15 @@ export function stemsOutdated(song: Song, job: StemJob | null | undefined): bool
 }
 
 /** The song's latest separation, refreshed every few seconds while it runs. */
-export function useStemJob(songId: string) {
+export function useStemJob(songId: string | undefined) {
   const queryClient = useQueryClient();
   const lastCheck = useRef(0);
 
   const query = useQuery({
-    queryKey: stemJobKey(songId),
+    queryKey: stemJobKey(songId ?? ""),
+    enabled: Boolean(songId),
     queryFn: async (): Promise<StemJob | null> => {
+      if (!songId) return null;
       const { data, error } = await supabase
         .from("stem_jobs")
         .select("*")

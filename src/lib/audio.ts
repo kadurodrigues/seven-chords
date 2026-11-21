@@ -4,7 +4,6 @@
 // old copy is never mistaken for the new one.
 
 import { isBorrowed } from "./borrowedDevice";
-import type { AudioStemId } from "./stems";
 import { supabase } from "./supabase";
 
 const BUCKET = "song-audio";
@@ -38,19 +37,6 @@ export function audioFileProblem(file: File): string | null {
 /** Uploads a recording for a song and resolves to its storage path. */
 export async function uploadSongAudio(userId: string, songId: string, file: File): Promise<string> {
   return uploadAudioFile(userId, songId, file, crypto.randomUUID());
-}
-
-/**
- * Uploads one Demucs stem for a song. Lives in the same folder as the recording,
- * named so a leftover can be told apart when cleaning up.
- */
-export async function uploadSongStem(
-  userId: string,
-  songId: string,
-  stem: AudioStemId,
-  file: File,
-): Promise<string> {
-  return uploadAudioFile(userId, songId, file, `stem-${stem}-${crypto.randomUUID()}`);
 }
 
 async function uploadAudioFile(

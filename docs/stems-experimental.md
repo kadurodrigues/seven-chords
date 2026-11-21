@@ -59,7 +59,7 @@ Full write-up: `~/Music/demucs-tests/analysis/REPORT.md` (and `scores.json`, spe
 
 ## What was implemented in the app
 
-Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
+Floating mixer for Demucs stems, split automatically on Replicate (below). Manual stem upload was removed on 2026-11-21: splitting on Replicate is the only way in.
 
 ### 1. Data & storage
 
@@ -68,15 +68,14 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
   - Validated by `public.audio_stems_ok(...)`; widened to all six 6s stems in [`20261120010000_song_audio_stems_6s.sql`](../supabase/migrations/20261120010000_song_audio_stems_6s.sql). All six are needed for the mixer to play the full song — leaving piano/other out drops keys, pads and synths even with nothing muted
 - Files live in the existing private **`song-audio`** bucket:  
   `{userId}/{songId}/stem-{stem}-{uuid}.mp3`
-- Helpers: [`src/lib/stems.ts`](../src/lib/stems.ts), [`uploadSongStem`](../src/lib/audio.ts), [`useSetSongStems`](../src/lib/songs.ts)
+- Helpers: [`src/lib/stems.ts`](../src/lib/stems.ts), [`src/lib/stemJobs.ts`](../src/lib/stemJobs.ts)
 - Offline cache / prune includes stem paths ([`src/main.tsx`](../src/main.tsx))
 
-### 2. Editor upload UI
+### 2. Editor: Mixer section
 
-- On an **existing** song only (needs a song id): **Stems (experimental)** under the Audio field in [`SongEditor.tsx`](../src/pages/SongEditor.tsx)
-- Per-stem Choose / Replace / Remove
-- **Add several** (⌘-click multi-select) or drag-and-drop; Demucs default filenames (`vocals.mp3`, `drums.mp3`, `bass.mp3`, `guitar.mp3`, `piano.mp3`, `other.mp3`)
-- Uploads save immediately (not deferred to “Save song”)
+- **Mixer** section in [`SongEditor.tsx`](../src/pages/SongEditor.tsx) (`MixerFields`), shown once the song has a recording (saved, or just chosen)
+- **Split into parts** starts a Replicate job; if the song or its new recording isn't saved yet, the button submits the form, which saves and then splits
+- The editor no longer offers an "Audio plays in" key picker (the `audio_transpose` column stays; the Mixer and player keep their own key controls)
 
 ### 3. Playback engine
 
@@ -92,12 +91,6 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 - Song screen: ⋯ menu → **Mixer** ([`SongView`](../src/components/SongView.tsx) / [`SongActions`](../src/components/SongActions.tsx))
 - Bleed disclaimer in the UI
 
-### How to try (manual path)
-
-1. Run both `audio_stems` migrations in Supabase (if not already)
-2. Save a song, then Edit → upload `htdemucs_6s` stems
-3. Open the song → ⋯ → **Mixer**
-
 ---
 
 ## Auto-separation (Replicate) — built, needs one-time setup
@@ -107,7 +100,7 @@ Decision (2026-11-20): **Replicate**, triggered by a button (never automatically
 ### How it works
 
 ```text
-Editor → Parts → [Split into parts]  (owner, song saved with a recording)
+Editor → Mixer → [Split into parts]  (owner; saves the song first if needed)
   → stems-start (edge function, checks login + ownership + daily limit + one job per song)
       inserts stem_jobs row, makes a 1-hour signed URL to the private MP3,
       creates a Replicate prediction (ryan5453/demucs, htdemucs_6s, MP3 192 kbps)
@@ -121,9 +114,8 @@ Editor → Parts → [Split into parts]  (owner, song saved with a recording)
 - Replicate deletes API prediction outputs after ~1 hour, so the webhook copies them right away.
 - Missed webhook: if a job is quiet for 4+ minutes, the app calls `stems-start` with `action: "check"`, which asks Replicate directly and finishes (or fails) the job.
 - Stale stems: a job records `source_audio_path`; if the song's recording is replaced later, the editor says the stems are from an older recording.
-- Manual upload is still there, under "Upload parts yourself".
 
-Files: `supabase/migrations/20261121000000_stem_jobs.sql`, `supabase/functions/{stems-start,stems-webhook,_shared}`, `src/lib/stemJobs.ts`, `StemFields` in `src/pages/SongEditor.tsx`.
+Files: `supabase/migrations/20261121000000_stem_jobs.sql`, `supabase/functions/{stems-start,stems-webhook,_shared}`, `src/lib/stemJobs.ts`, `MixerFields` in `src/pages/SongEditor.tsx`.
 
 ### One-time setup
 
