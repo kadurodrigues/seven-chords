@@ -36,6 +36,8 @@ class FakeAudio {
   paused = true;
   ended = false;
   currentTime = 0;
+  playbackRate = 1;
+  preservesPitch = true;
   duration = 0;
   private _src = "";
   private readonly listeners = new Map<string, Set<Listener>>();
@@ -135,8 +137,8 @@ describe("StemMixer", () => {
     mixer.destroy();
   });
 
-  it("doesn't seek stems that are in sync when mute/solo changes", async () => {
-    const mixer = await StemMixer.create(
+  const threeStems = () =>
+    StemMixer.create(
       {
         vocals: new Blob(["v"], { type: "audio/mpeg" }),
         guitar: new Blob(["g"], { type: "audio/mpeg" }),
@@ -144,18 +146,67 @@ describe("StemMixer", () => {
       },
       { onEnd: () => undefined },
     );
+
+  it("never seeks a stem when mute or solo changes", async () => {
+    const mixer = await threeStems();
     mixer.play();
     const [lead, guitar, piano] = FakeAudio.instances;
     lead!.currentTime = 5;
-    guitar!.currentTime = 5.02; // within tolerance: must be left alone
-    piano!.currentTime = 6; // really drifted: pulled back
+    guitar!.currentTime = 5.02;
+    piano!.currentTime = 6;
 
     mixer.setStemMuted("guitar", true);
-    expect(guitar!.currentTime).toBe(5.02);
-    expect(piano!.currentTime).toBe(5);
-
     mixer.setStemSoloed("vocals", true);
-    expect(guitar!.currentTime).toBe(5.02);
+    mixer.clearMutesAndSolos();
+    expect([lead!.currentTime, guitar!.currentTime, piano!.currentTime]).toEqual([5, 5.02, 6]);
+    mixer.destroy();
+  });
+
+  it("eases a slightly drifted stem back by its speed, without seeking", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    const [lead, guitar, piano] = FakeAudio.instances;
+    lead!.currentTime = 5;
+    guitar!.currentTime = 5.02; // within tolerance: plays as recorded
+    piano!.currentTime = 5.1; // ahead: slowed down
+
+    mixer.syncDrift();
+    expect(guitar!.playbackRate).toBe(1);
+    expect(piano!.playbackRate).toBeCloseTo(0.96);
+    expect(piano!.currentTime).toBe(5.1);
+
+    piano!.currentTime = 4.95; // behind: sped up
+    mixer.syncDrift();
+    expect(piano!.playbackRate).toBeCloseTo(1.04);
+
+    piano!.currentTime = 5.01; // back in line: normal speed
+    mixer.syncDrift();
+    expect(piano!.playbackRate).toBe(1);
+    mixer.destroy();
+  });
+
+  it("seeks every stem together when one is far off", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    const [lead, guitar, piano] = FakeAudio.instances;
+    lead!.currentTime = 5;
+    guitar!.currentTime = 5.05;
+    piano!.currentTime = 6;
+    guitar!.playbackRate = 0.96;
+
+    mixer.syncDrift();
+    expect([lead!.currentTime, guitar!.currentTime, piano!.currentTime]).toEqual([5, 5, 5]);
+    expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
+    expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
+    mixer.destroy();
+  });
+
+  it("puts every stem back to normal speed when paused", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    FakeAudio.instances[2]!.playbackRate = 1.04;
+    mixer.pause();
+    expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
     mixer.destroy();
   });
 

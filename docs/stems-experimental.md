@@ -82,7 +82,7 @@ Experimental floating mixer with **manual stem upload**. No auto-Demucs yet.
 
 - [`src/lib/stemMixer.ts`](../src/lib/stemMixer.ts): synced multi-stem player
 - Mute/solo via **Web Audio GainNodes** (elements keep advancing — fixed mute/unmute desync)
-- Periodic drift sync with a 60 ms tolerance; only stems past it are re-seeked (each seek is an audible dropout), and mute/solo no longer forces a seek on every stem
+- Periodic drift sync without single-stem seeks: a stem more than 30 ms off the lead is eased back by nudging its speed (±4%, pitch kept); past 250 ms every stem seeks to the same point together. Seeking one stem while the rest played left it late on iPhone (it rebuffers, and iOS reports time coarsely), which was audible after unmuting. Mute/solo only changes gains and never seeks; Reset mix re-aligns every stem
 - “Band without me” mutes the stem picked in **I play** (remembered per device, defaults to guitar)
 - Mix-bus pitch via SoundTouch when semitones ≠ 0
 

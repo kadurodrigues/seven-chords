@@ -320,6 +320,8 @@ export function StemMixerPlayer({
     setLevels(Object.fromEntries(m.stemIds.map((id) => [id, 1])));
     setMutes(Object.fromEntries(m.stemIds.map((id) => [id, false])));
     setSolos(Object.fromEntries(m.stemIds.map((id) => [id, false])));
+    // A fresh start: every part lined up, in case any had drifted while silent.
+    m.regroup();
   };
 
   const ready = status === "ready";
