@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { secondaryButton } from "./ui";
@@ -53,7 +54,9 @@ function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onSettle]);
 
-  return (
+  // At the page root: opened from the song toolbar, whose blur would otherwise make
+  // it a box for "fixed" and clip the dialog to the toolbar.
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center"
       onClick={(e) => e.target === e.currentTarget && onSettle(false)}
@@ -93,6 +96,7 @@ function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

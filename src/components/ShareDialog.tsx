@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Check, CircleCheck, Clock, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -124,7 +125,9 @@ function SharePeople<P extends Person>({
 
   const error = problem ?? failure;
 
-  return (
+  // At the page root: opened from the song toolbar, whose blur would otherwise make
+  // it a box for "fixed" and clip the dialog to the toolbar.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
       onClick={(e) => e.target === e.currentTarget && onClose()}
@@ -228,6 +231,7 @@ function SharePeople<P extends Person>({
         )}
       </div>
       {dialog}
-    </div>
+    </div>,
+    document.body,
   );
 }
