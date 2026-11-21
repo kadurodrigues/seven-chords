@@ -579,9 +579,10 @@ export function SongView({
                   aria-hidden
                 />
                 <span
-                  className={followAudio ? "" : "font-normal text-stone-600 dark:text-stone-300"}
+                  className={followAudio ? "" : "font-normal text-stone-500 dark:text-stone-400"}
                 >
-                  <span className="sm:hidden">{followAudio ? "Follow" : "Off"}</span>
+                  {/* Phones have room for one word: always "Follow", struck through when off. */}
+                  <span className={`sm:hidden ${followAudio ? "" : "line-through"}`}>Follow</span>
                   <span className="hidden sm:inline">
                     {followAudio ? "Following audio" : "Not following"}
                   </span>
