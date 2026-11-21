@@ -867,7 +867,8 @@ function Pill({
     <div
       role="group"
       aria-label={label}
-      className={`h-12 items-center rounded-full bg-stone-100 px-1 dark:bg-stone-900 ${className}`}
+      // At least as wide as it's tall, so a one-letter key like "A" is a circle, not an oval.
+      className={`h-12 min-w-12 items-center justify-center rounded-full bg-stone-100 px-1 dark:bg-stone-900 ${className}`}
     >
       {children}
     </div>
