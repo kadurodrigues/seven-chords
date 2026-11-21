@@ -81,7 +81,7 @@ Floating mixer for Demucs stems, split automatically on Replicate (below). Manua
 
 - [`src/lib/stemMixer.ts`](../src/lib/stemMixer.ts): synced multi-stem player
 - Mute/solo via **Web Audio GainNodes** (elements keep advancing — fixed mute/unmute desync)
-- Periodic drift sync without single-stem seeks: a stem more than 30 ms off the lead is eased back by nudging its speed (±4%, pitch kept); past 250 ms every stem seeks to the same point together. Seeking one stem while the rest played left it late on iPhone (it rebuffers, and iOS reports time coarsely), which was audible after unmuting. Mute/solo only changes gains and never seeks; Reset mix re-aligns every stem
+- Calm drift sync (see the notes at the top of `stemMixer.ts`): phones start each `<audio>` at a slightly different moment, report time with jitter and rebuffer after every seek, so eager correcting caused constant stutter on iPhone. The mixer now waits 1.5 s after play/seek and while any stem is loading or seeking, smooths the readings, nudges a stem's speed by 2% (pitch kept) past 50 ms of drift and back under 15 ms (at most once a second per stem), and only past 300 ms seeks every stem together, at most every 5 s. Mute/solo never seeks; Reset mix re-aligns. `?debug=mixer` shows a sync line in the Mixer (`?debug=off` hides it)
 - “Band without me” mutes the stem picked in **I play** (remembered per device, defaults to guitar)
 - Mix-bus pitch via SoundTouch when semitones ≠ 0
 

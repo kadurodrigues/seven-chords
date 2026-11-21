@@ -38,6 +38,8 @@ class FakeAudio {
   currentTime = 0;
   playbackRate = 1;
   preservesPitch = true;
+  seeking = false;
+  readyState = 4;
   duration = 0;
   private _src = "";
   private readonly listeners = new Map<string, Set<Listener>>();
@@ -162,49 +164,92 @@ describe("StemMixer", () => {
     mixer.destroy();
   });
 
-  it("eases a slightly drifted stem back by its speed, without seeking", async () => {
+  /** Well after play's settling time, so corrections are allowed. */
+  const later = (ms = 0) => performance.now() + 10_000 + ms;
+
+  it("leaves the stems alone while they settle after play", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    const [lead, , piano] = FakeAudio.instances;
+    lead!.currentTime = 5;
+    piano!.currentTime = 6;
+    mixer.syncDrift(performance.now());
+    expect(piano!.currentTime).toBe(6);
+    expect(piano!.playbackRate).toBe(1);
+    expect(mixer.syncStats.settling).toBe(true);
+    mixer.destroy();
+  });
+
+  it("doesn't correct a stem that's still loading or seeking", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    const [lead, , piano] = FakeAudio.instances;
+    lead!.currentTime = 5;
+    piano!.currentTime = 6;
+    (piano as unknown as { seeking: boolean }).seeking = true;
+    mixer.syncDrift(later());
+    expect(piano!.currentTime).toBe(6);
+    mixer.destroy();
+  });
+
+  it("eases small drift with a slight speed change, without flip-flopping", async () => {
     const mixer = await threeStems();
     mixer.play();
     const [lead, guitar, piano] = FakeAudio.instances;
     lead!.currentTime = 5;
-    guitar!.currentTime = 5.02; // within tolerance: plays as recorded
-    piano!.currentTime = 5.1; // ahead: slowed down
+    guitar!.currentTime = 5.03; // between the thresholds: left as it is
+    piano!.currentTime = 5.1; // ahead: slowed down slightly
 
-    mixer.syncDrift();
+    mixer.syncDrift(later());
     expect(guitar!.playbackRate).toBe(1);
-    expect(piano!.playbackRate).toBeCloseTo(0.96);
+    expect(piano!.playbackRate).toBeCloseTo(0.98);
     expect(piano!.currentTime).toBe(5.1);
 
-    piano!.currentTime = 4.95; // behind: sped up
-    mixer.syncDrift();
-    expect(piano!.playbackRate).toBeCloseTo(1.04);
+    // Jitter back and forth right after doesn't change its speed again.
+    piano!.currentTime = 4.9;
+    mixer.syncDrift(later(100));
+    expect(piano!.playbackRate).toBeCloseTo(0.98);
 
-    piano!.currentTime = 5.01; // back in line: normal speed
-    mixer.syncDrift();
+    // Once it's clearly behind (smoothed over a few readings), it's sped up.
+    for (let i = 1; i <= 10; i++) mixer.syncDrift(later(1100 * i));
+    expect(piano!.playbackRate).toBeCloseTo(1.02);
+
+    // Back in line: normal speed.
+    piano!.currentTime = 5;
+    for (let i = 11; i <= 30; i++) mixer.syncDrift(later(1100 * i));
     expect(piano!.playbackRate).toBe(1);
+    expect(mixer.syncStats.regroups).toBe(0);
     mixer.destroy();
   });
 
-  it("seeks every stem together when one is far off", async () => {
+  it("seeks every stem together when one is far off, at most every few seconds", async () => {
     const mixer = await threeStems();
     mixer.play();
     const [lead, guitar, piano] = FakeAudio.instances;
     lead!.currentTime = 5;
     guitar!.currentTime = 5.05;
     piano!.currentTime = 6;
-    guitar!.playbackRate = 0.96;
 
-    mixer.syncDrift();
+    const start = later();
+    mixer.syncDrift(start);
     expect([lead!.currentTime, guitar!.currentTime, piano!.currentTime]).toEqual([5, 5, 5]);
     expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
+
+    // Off again soon after: no second regroup yet.
+    piano!.currentTime = 6;
+    mixer.syncDrift(start + 2000);
+    expect(piano!.currentTime).toBe(6);
+    mixer.syncDrift(start + 6000);
+    expect(piano!.currentTime).toBe(5);
+    expect(mixer.syncStats.regroups).toBe(2);
     mixer.destroy();
   });
 
   it("puts every stem back to normal speed when paused", async () => {
     const mixer = await threeStems();
     mixer.play();
-    FakeAudio.instances[2]!.playbackRate = 1.04;
+    FakeAudio.instances[2]!.playbackRate = 1.02;
     mixer.pause();
     expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
     mixer.destroy();

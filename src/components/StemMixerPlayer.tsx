@@ -26,7 +26,7 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { isSongAudioSaved, loadSongAudio } from "@/lib/audio";
 import type { AudioLink } from "@/lib/audioSync";
 import { transposeChord } from "@/lib/chords";
-import { StemMixer } from "@/lib/stemMixer";
+import { StemMixer, type SyncStats } from "@/lib/stemMixer";
 import {
   AUDIO_STEM_IDS,
   AUDIO_STEM_LABELS,
@@ -53,6 +53,19 @@ function unlockAudioSession() {
 }
 
 type Status = "loading" | "ready" | "error";
+
+// Temporary: open the app with ?debug=mixer (?debug=off to stop) to show how the
+// parts are being kept in sync on this device. Read once when the app starts.
+const SHOW_SYNC = (() => {
+  try {
+    const flag = new URLSearchParams(location.search).get("debug");
+    if (flag === "mixer") localStorage.setItem("debugMixer", "1");
+    if (flag === "off") localStorage.removeItem("debugMixer");
+    return localStorage.getItem("debugMixer") === "1";
+  } catch {
+    return false;
+  }
+})();
 
 /**
  * Experimental floating mixer for Demucs stems. Shared playhead, per-stem volume /
@@ -102,6 +115,7 @@ export function StemMixerPlayer({
   const [levels, setLevels] = useState<Partial<Record<AudioStemId, number>>>({});
   const [mutes, setMutes] = useState<Partial<Record<AudioStemId, boolean>>>({});
   const [solos, setSolos] = useState<Partial<Record<AudioStemId, boolean>>>({});
+  const [sync, setSync] = useState<SyncStats | null>(null);
 
   const mixer = useRef<StemMixer | null>(null);
   const semitonesRef = useRef(semitones);
@@ -208,6 +222,7 @@ export function StemMixerPlayer({
       if (!m) return;
       m.syncDrift();
       setTime(m.currentTime);
+      if (SHOW_SYNC) setSync(m.syncStats);
     }, 100);
     return () => clearInterval(timer);
   }, [playing]);
@@ -449,6 +464,12 @@ export function StemMixerPlayer({
           <p className="mt-2 text-xs text-stone-500">
             Experimental · split parts can bleed into each other (guitar may pick up keys).
           </p>
+          {SHOW_SYNC && sync && (
+            <p className="mt-1 font-mono text-[11px] leading-snug text-emerald-600">
+              sync {sync.settling ? "settling" : "on"} · regroups {sync.regroups} · nudges{" "}
+              {sync.rateChanges} · drift ms {sync.drift.join(" ")}
+            </p>
+          )}
 
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
