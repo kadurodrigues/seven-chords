@@ -13,18 +13,22 @@ import {
   Grid2x2,
   Highlighter,
   MonitorPlay,
+  UserMinus,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
-import { useOwnSetlists } from "@/hooks/useOwned";
+import { useOwnSetlists, useUserId } from "@/hooks/useOwned";
 import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/lib/setlists";
+import { useRemoveSongShare, useSongShares } from "@/lib/songShares";
 import { useDeleteSong, type Song } from "@/lib/songs";
 
 import { useConfirm } from "./ConfirmDialog";
 import type { SongViewControls, Toggle } from "./SongView";
 import { Popover } from "./Popover";
+import { SongShareDialog } from "./ShareDialog";
 
 /**
  * The ⋯ button for one song. In a list it's about where the song is used: add it
@@ -59,7 +63,32 @@ export function SongActions({
   const { confirm, dialog } = useConfirm();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [view, setView] = useState<"actions" | "setlists">("actions");
+  const [sharing, setSharing] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
+  const me = useUserId();
+  const songShares = useSongShares();
+  const leave = useRemoveSongShare();
+  // A bandmate's song shared with you on its own (not only through a setlist).
+  const sharedToMe = canEdit
+    ? undefined
+    : songShares.data?.find((s) => s.song_id === song.id && s.owner_id !== me);
+  const sharedCount = canEdit
+    ? (songShares.data?.filter((s) => s.song_id === song.id).length ?? 0)
+    : 0;
+
+  const leaveShare = async () => {
+    if (!sharedToMe) return;
+    close();
+    const confirmed = await confirm({
+      title: `Remove “${song.title}”?`,
+      message: `It's taken off your songs. ${sharedToMe.owner_name || "Your bandmate"} can share it with you again.`,
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    if (afterDelete) navigate(afterDelete, { replace: true });
+    leave.mutate({ share: sharedToMe, leaving: true });
+  };
 
   const destroy = async () => {
     close();
@@ -192,6 +221,25 @@ export function SongActions({
                   Add to setlist…
                 </Item>
               )}
+              {canEdit && (
+                <Item
+                  icon={UserPlus}
+                  onClick={() => {
+                    close();
+                    setSharing(true);
+                  }}
+                >
+                  {sharedCount > 0 ? `Share… (${sharedCount})` : "Share…"}
+                </Item>
+              )}
+              {sharedToMe && (
+                <>
+                  {controls && <Divider />}
+                  <Item icon={UserMinus} onClick={leaveShare} danger>
+                    Remove from my songs
+                  </Item>
+                </>
+              )}
               {place === "list" && onRemoveFromSetlist && (
                 <Item
                   icon={ListMinus}
@@ -220,6 +268,7 @@ export function SongActions({
         </Popover>
       )}
 
+      {sharing && <SongShareDialog song={song} onClose={() => setSharing(false)} />}
       {remove.error && (
         <span role="alert" className="sr-only">
           Couldn't delete {song.title}: {remove.error.message}

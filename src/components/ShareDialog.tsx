@@ -2,14 +2,9 @@ import { Check, CircleCheck, Clock, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { Setlist } from "@/lib/setlists";
-import {
-  looksLikeEmail,
-  normalizeEmail,
-  useInvite,
-  useRemoveShare,
-  useShares,
-  type Share,
-} from "@/lib/shares";
+import { looksLikeEmail, normalizeEmail, useInvite, useRemoveShare, useShares } from "@/lib/shares";
+import { useInviteToSong, useRemoveSongShare, useSongShares } from "@/lib/songShares";
+import type { Song } from "@/lib/songs";
 
 import { useAuth } from "./AuthProvider";
 import { useConfirm } from "./ConfirmDialog";
@@ -17,17 +12,77 @@ import { field, iconButton, primaryButton } from "./ui";
 
 /** Who a setlist is shared with: add a bandmate by email, or take someone off. */
 export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: () => void }) {
-  const { profile } = useAuth();
   const shares = useShares();
   const invite = useInvite();
   const remove = useRemoveShare();
+  return (
+    <SharePeople
+      name={setlist.name}
+      noun="setlist"
+      intro="Bandmates you share it with can open and play it on their own devices, but not change it."
+      people={shares.data?.filter((s) => s.setlist_id === setlist.id) ?? []}
+      invite={(email, ownerName) => invite.mutateAsync({ setlistId: setlist.id, email, ownerName })}
+      inviting={invite.isPending}
+      remove={(share) => remove.mutate({ share, leaving: false })}
+      error={invite.error?.message ?? remove.error?.message}
+      onClose={onClose}
+    />
+  );
+}
+
+/** Who a single song is shared with, outside any setlist. */
+export function SongShareDialog({ song, onClose }: { song: Song; onClose: () => void }) {
+  const shares = useSongShares();
+  const invite = useInviteToSong();
+  const remove = useRemoveSongShare();
+  return (
+    <SharePeople
+      name={song.title}
+      noun="song"
+      intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it."
+      people={shares.data?.filter((s) => s.song_id === song.id) ?? []}
+      invite={(email, ownerName) => invite.mutateAsync({ songId: song.id, email, ownerName })}
+      inviting={invite.isPending}
+      remove={(share) => remove.mutate({ share, leaving: false })}
+      error={invite.error?.message ?? remove.error?.message}
+      onClose={onClose}
+    />
+  );
+}
+
+interface Person {
+  id: string;
+  email: string;
+  seen_at: string | null;
+}
+
+function SharePeople<P extends Person>({
+  name,
+  noun,
+  intro,
+  people,
+  invite,
+  inviting,
+  remove,
+  error: failure,
+  onClose,
+}: {
+  name: string;
+  noun: "setlist" | "song";
+  intro: string;
+  people: P[];
+  invite: (email: string, ownerName: string) => Promise<unknown>;
+  inviting: boolean;
+  remove: (person: P) => void;
+  error?: string;
+  onClose: () => void;
+}) {
+  const { profile } = useAuth();
   const { confirm, dialog } = useConfirm();
   const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   /** The email just shared with, confirmed under the field until the next one is typed. */
   const [sharedWith, setSharedWith] = useState<string | null>(null);
-
-  const people = shares.data?.filter((s) => s.setlist_id === setlist.id) ?? [];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -36,30 +91,28 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
     if (address === normalizeEmail(profile?.email ?? ""))
       return setProblem("That's your own email. Use a bandmate's.");
     if (people.some((s) => s.email === address))
-      return setProblem(`${address} already has this setlist.`);
+      return setProblem(`${address} already has this ${noun}.`);
     setProblem(null);
     const ownerName = profile?.name ?? profile?.email?.split("@")[0] ?? "";
-    const added = await invite
-      .mutateAsync({ setlistId: setlist.id, email: address, ownerName })
-      .then(
-        () => true,
-        () => false,
-      );
+    const added = await invite(address, ownerName).then(
+      () => true,
+      () => false,
+    );
     if (!added) return;
     setEmail("");
     setSharedWith(address);
   };
 
-  const stopSharing = async (share: Share) => {
+  const stopSharing = async (share: P) => {
     const confirmed = await confirm({
       title: `Stop sharing with ${share.email}?`,
-      message: `They won't see “${setlist.name}” anymore. You can share it with them again later.`,
+      message: `They won't see “${name}” anymore. You can share it with them again later.`,
       confirmLabel: "Stop sharing",
       destructive: true,
     });
     if (!confirmed) return;
     setSharedWith(null);
-    remove.mutate({ share, leaving: false });
+    remove(share);
   };
 
   // Escape closes the confirmation first, when it's open.
@@ -69,7 +122,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
     return () => window.removeEventListener("keydown", onKey);
   }, [dialog, onClose]);
 
-  const error = problem ?? invite.error?.message ?? remove.error?.message;
+  const error = problem ?? failure;
 
   return (
     <div
@@ -84,7 +137,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
       >
         <div className="-mt-1 -mr-2 flex items-start gap-2">
           <h2 id="share-title" className="min-w-0 flex-1 pt-1 text-lg font-bold">
-            Share “{setlist.name}”
+            Share “{name}”
           </h2>
           <button
             type="button"
@@ -97,8 +150,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
           </button>
         </div>
         <p className="mt-1 text-stone-500 dark:text-stone-400">
-          Bandmates you share it with can open and play it on their own devices, but not change it.
-          It shows up for them after they sign in with this email.
+          {intro} It shows up for them after they sign in with this email.
         </p>
 
         <form onSubmit={submit} className="mt-4 flex gap-2">
@@ -121,8 +173,8 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
               autoFocus
             />
           </label>
-          <button type="submit" className={primaryButton} disabled={invite.isPending}>
-            {invite.isPending ? "Sharing…" : "Share"}
+          <button type="submit" className={primaryButton} disabled={inviting}>
+            {inviting ? "Sharing…" : "Share"}
           </button>
         </form>
         {error ? (

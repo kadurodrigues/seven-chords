@@ -510,3 +510,106 @@ describe("stem jobs", () => {
     expect((await db.query("select id from public.stem_jobs")).rows).toEqual([]);
   });
 });
+
+describe("sharing a single song", () => {
+  const SONG = "aaaaaaaa-0000-0000-0000-000000000001";
+  const PRIVATE = "aaaaaaaa-0000-0000-0000-000000000002";
+  const audio = `${A}/${SONG}/take.mp3`;
+  const stem = `${A}/${SONG}/stem-vocals-1.mp3`;
+  const rows = async (user: string, sql: string, params: unknown[] = []) =>
+    (await as(user, sql, params)).rows;
+  const files = async (user: string) =>
+    rows(user, "select name from storage.objects where name like $1 order by name", [
+      `${A}/${SONG}/%`,
+    ]);
+
+  beforeAll(async () => {
+    await as(
+      A,
+      `insert into public.songs (id, title, audio_path, audio_stems, audio_sync)
+       values ($1, 'Shared alone', $2, jsonb_build_object('vocals', $3::text), '[{"t": 1, "line": 0}]')`,
+      [SONG, audio, stem],
+    );
+    await as(A, "insert into public.songs (id, title) values ($1, 'Still private')", [PRIVATE]);
+    for (const name of [audio, stem])
+      await as(A, "insert into storage.objects (bucket_id, name) values ('song-audio', $1)", [
+        name,
+      ]);
+  });
+
+  test("nothing is shared until the owner invites", async () => {
+    expect(await rows(B, "select * from public.songs where id = $1", [SONG])).toEqual([]);
+    expect(await files(B)).toEqual([]);
+  });
+
+  test("only the owner can share a song, by lower-case email", async () => {
+    await as(
+      A,
+      "insert into public.song_shares (song_id, email, owner_name) values ($1, 'band@example.com', 'Ana')",
+      [SONG],
+    );
+    await expect(
+      as(A, "insert into public.song_shares (song_id, email) values ($1, 'Band@Example.com')", [
+        PRIVATE,
+      ]),
+    ).rejects.toThrow(/check constraint/);
+    // Not someone else's song, even by its owner's id.
+    await expect(
+      as(B, "insert into public.song_shares (song_id, email) values ($1, $2)", [SONG, EMAILS[C]]),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      as(A, "insert into public.song_shares (song_id, email) values ($1, $2)", [SONG_B, EMAILS[C]]),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  test("the bandmate reads the song with its marks, recording and parts, and nothing else", async () => {
+    expect(await rows(B, "select owner_name, seen_at from public.song_shares")).toEqual([
+      { owner_name: "Ana", seen_at: null },
+    ]);
+    expect(
+      await rows(B, "select title, audio_path, audio_sync from public.songs where user_id = $1", [
+        A,
+      ]),
+    ).toEqual([{ title: "Shared alone", audio_path: audio, audio_sync: [{ t: 1, line: 0 }] }]);
+    expect(await files(B)).toEqual([{ name: stem }, { name: audio }]);
+    expect(await rows(C, "select * from public.song_shares")).toEqual([]);
+    expect(await rows(C, "select * from public.songs where id = $1", [SONG])).toEqual([]);
+    expect(await files(C)).toEqual([]);
+  });
+
+  test("the bandmate can't change the song, its files, or the invite", async () => {
+    await as(B, "update public.songs set title = 'hacked', audio_sync = '[]' where id = $1", [
+      SONG,
+    ]);
+    await as(B, "delete from storage.objects where name like $1", [`${A}/${SONG}/%`]);
+    expect(await rows(A, "select title from public.songs where id = $1", [SONG])).toEqual([
+      { title: "Shared alone" },
+    ]);
+    expect(await files(A)).toEqual([{ name: stem }, { name: audio }]);
+    await expect(as(B, "update public.song_shares set song_id = $1", [PRIVATE])).rejects.toThrow(
+      /permission denied/,
+    );
+    await as(B, "update public.song_shares set seen_at = now()");
+    expect(await rows(B, "select seen_at is not null as seen from public.song_shares")).toEqual([
+      { seen: true },
+    ]);
+  });
+
+  test("the bandmate can leave, and loses access", async () => {
+    await as(B, "delete from public.song_shares where song_id = $1", [SONG]);
+    expect(await rows(B, "select * from public.songs where id = $1", [SONG])).toEqual([]);
+    expect(await files(B)).toEqual([]);
+  });
+
+  test("deleting the song ends its shares", async () => {
+    await as(A, "insert into public.song_shares (song_id, email) values ($1, 'band@example.com')", [
+      SONG,
+    ]);
+    await as(A, "delete from public.songs where id = $1", [SONG]);
+    expect(await rows(B, "select * from public.song_shares")).toEqual([]);
+  });
+
+  test("signed-out visitors get nothing", async () => {
+    await expect(as(null, "select * from public.song_shares")).rejects.toThrow(/permission denied/);
+  });
+});

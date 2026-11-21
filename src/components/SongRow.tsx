@@ -17,11 +17,17 @@ export function SongRow({
   to,
   leading,
   trailing,
+  badge,
+  note,
 }: {
   song: Song | undefined;
   to?: string;
   leading?: ReactNode;
   trailing?: ReactNode;
+  /** Beside the title, e.g. "New" on a song just shared with you. */
+  badge?: ReactNode;
+  /** A line under the details, e.g. who shared the song. */
+  note?: ReactNode;
 }) {
   const key = song?.key ? transposeChord(song.key, song.transpose) : "";
   const body = (
@@ -37,7 +43,10 @@ export function SongRow({
         {key || (song ? indexLetter(song) : "")}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
+          {badge}
+        </span>
         {(song?.artist || song?.capo || song?.intro || song?.singer) && (
           <span className="flex min-w-0 items-center gap-2">
             {song.artist && (
@@ -51,6 +60,9 @@ export function SongRow({
             <IntroBadge intro={song.intro} short />
             <SingerBadge singer={song.singer} short />
           </span>
+        )}
+        {note && (
+          <span className="block truncate text-sm text-stone-500 dark:text-stone-400">{note}</span>
         )}
       </span>
     </>

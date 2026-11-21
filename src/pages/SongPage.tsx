@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 
 import { HeaderBack } from "@/components/AppHeader";
@@ -5,6 +6,7 @@ import { SongActions } from "@/components/SongActions";
 import { SongView } from "@/components/SongView";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
+import { useMarkSongShareSeen, useSongShares } from "@/lib/songShares";
 import { useSaveAudioSync, useSong } from "@/lib/songs";
 
 export function SongPage() {
@@ -13,6 +15,15 @@ export function SongPage() {
   const { playable, save } = usePlaySettings();
   const me = useUserId();
   const saveSync = useSaveAudioSync();
+
+  // Opening a song shared with you on its own clears its "New" mark.
+  const unseen = useSongShares().data?.find(
+    (s) => s.song_id === id && s.owner_id !== me && !s.seen_at,
+  )?.id;
+  const markSeen = useMarkSongShareSeen().mutate;
+  useEffect(() => {
+    if (unseen) markSeen(unseen);
+  }, [unseen, markSeen]);
 
   if (!song) return <NotFound loading={isPending} />;
 

@@ -11,7 +11,8 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { useSetlists } from "@/lib/setlists";
 import { useLibrary, useUserId } from "@/hooks/useOwned";
 import { useShares } from "@/lib/shares";
-import { indexLetter, matchesSearch, type Song } from "@/lib/songs";
+import { sharedWithMe, useSongShares } from "@/lib/songShares";
+import { indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
 
 type Tab = "songs" | "setlists";
 
@@ -24,6 +25,8 @@ export function Home() {
   const me = useUserId();
   // A setlist a bandmate shared that you haven't opened yet.
   const newShare = useShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
+  // Likewise a song shared on its own.
+  const newSongShare = useSongShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
 
   return (
     <main className="mx-auto max-w-6xl px-5 pt-6 pb-10">
@@ -48,6 +51,11 @@ export function Home() {
         >
           <Music className="size-5" aria-hidden /> Songs
           <Count value={songCount} />
+          {newSongShare && (
+            <span className="size-2.5 rounded-full bg-amber-500" title="A song was shared with you">
+              <span className="sr-only">, new shared song</span>
+            </span>
+          )}
         </TabButton>
       </nav>
 
@@ -93,10 +101,13 @@ const LETTERS_FROM = 40;
 
 function SongList() {
   const songs = useLibrary();
+  const me = useUserId();
+  const shared = sharedWithMe(useSongs().data, useSongShares().data, me);
   // Kept per device, so coming back from a song keeps the list where it was.
   const [search, setSearch] = useStoredState("songSearch", "");
   const [focused, setFocused] = useState(false);
   const visible = songs.data?.filter((song) => matchesSearch(song, search)) ?? [];
+  const sharedVisible = shared.filter(({ song }) => matchesSearch(song, search));
 
   return (
     <section>
@@ -124,6 +135,34 @@ function SongList() {
         </Link>
       </div>
 
+      {sharedVisible.length > 0 && (
+        <section className="mb-6">
+          <h2 className="mb-1 text-sm font-bold text-stone-400">Shared with me</h2>
+          <ul>
+            {sharedVisible.map(({ song, share }) => (
+              <li key={share.id}>
+                <SongRow
+                  song={song}
+                  to={`/songs/${song.id}`}
+                  badge={
+                    !share.seen_at && (
+                      <span className="shrink-0 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-bold text-stone-950">
+                        New
+                      </span>
+                    )
+                  }
+                  note={`From ${share.owner_name || "a bandmate"}`}
+                  trailing={<SongActions song={song} place="list" canEdit={false} />}
+                />
+              </li>
+            ))}
+          </ul>
+          {(songs.data?.length ?? 0) > 0 && (
+            <h2 className="mt-6 mb-1 text-sm font-bold text-stone-400">My songs</h2>
+          )}
+        </section>
+      )}
+
       {songs.isPending ? (
         <p className="py-16 text-center text-stone-500">Loading songs…</p>
       ) : songs.isError && !songs.data ? (
@@ -140,7 +179,9 @@ function SongList() {
           </Link>
         </div>
       ) : visible.length === 0 ? (
-        <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
+        sharedVisible.length === 0 && (
+          <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
+        )
       ) : (
         <SongRows songs={visible} grouped={!search.trim() && visible.length >= LETTERS_FROM} />
       )}
