@@ -86,7 +86,9 @@ export function useAudioFollow(
     /** Where the highlight was put, so it's only touched when the line changes. */
     let shown = "";
 
-    const pauseForHand = (at = performance.now()) => {
+    const debug = followDebug();
+    const pauseForHand = (at = performance.now(), cause = "") => {
+      if (debug) debug.pause(cause);
       pausedUntil = at + HAND_PAUSE_MS;
       position = window.scrollY;
     };
@@ -108,7 +110,7 @@ export function useAudioFollow(
       swiping = true;
       const now = performance.now();
       gestureUntil = now + MOMENTUM_MS;
-      pauseForHand(now);
+      pauseForHand(now, "touchmove");
     };
     const onTouchEnd = () => {
       if (swiping) gestureUntil = performance.now() + MOMENTUM_MS;
@@ -119,19 +121,19 @@ export function useAudioFollow(
       if (inChromeOverlay(event.target)) return;
       const now = performance.now();
       gestureUntil = now + 600;
-      pauseForHand(now);
+      pauseForHand(now, "wheel");
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea")) return;
       if (!PEDAL_SCROLL_KEYS.has(event.key)) return;
       const now = performance.now();
       gestureUntil = now + 700;
-      pauseForHand(now);
+      pauseForHand(now, `key ${event.key}`);
     };
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === "mouse" && event.clientX >= document.documentElement.clientWidth) {
         draggingScrollbar = true;
-        pauseForHand();
+        pauseForHand(undefined, "scrollbar");
       }
     };
     const onPointerUp = () => {
@@ -139,7 +141,11 @@ export function useAudioFollow(
     };
     const onScroll = () => {
       const now = performance.now();
-      if (swiping || draggingScrollbar || now < gestureUntil) pauseForHand(now);
+      if (swiping || draggingScrollbar || now < gestureUntil)
+        pauseForHand(
+          now,
+          swiping ? "scroll+swipe" : draggingScrollbar ? "scroll+bar" : "scroll+momentum",
+        );
     };
 
     window.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -229,7 +235,22 @@ export function useAudioFollow(
       // At the very start the band would sit on the first line before the song is
       // under way; it shows once the audio has played or been moved.
       if (highlighting) place(root, clock > 0 ? y : -Infinity);
-      if (!scroll) return;
+      const report = (state: string, target?: number) =>
+        debug?.frame(now, {
+          state,
+          playing,
+          clock,
+          duration: player.duration,
+          y,
+          target,
+          position,
+          pausedFor: pausedUntil - now,
+          gestureFor: gestureUntil - now,
+          touching,
+          swiping,
+          touchIgnored,
+        });
+      if (!scroll) return report("scroll off");
 
       if (touching && pausedUntil > now) pausedUntil = now + HAND_PAUSE_MS;
 
@@ -248,18 +269,21 @@ export function useAudioFollow(
         followed = clock;
         if (now >= settleUntil) {
           position = window.scrollY;
-          return;
+          return report("audio paused");
         }
       }
       if (now < pausedUntil) {
         position = window.scrollY;
-        return;
+        return report("hand pause");
       }
 
       const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       const target = Math.min(maxScroll, Math.max(0, y - window.innerHeight * READING_LINE));
       position += (target - position) * (1 - Math.exp(-dt * CATCH_UP));
+      const before = window.scrollY;
       window.scrollTo(0, position);
+      debug?.scrolled(before, window.scrollY);
+      report("following", target);
     };
 
     frame = requestAnimationFrame(step);
@@ -275,10 +299,101 @@ export function useAudioFollow(
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("scroll", onScroll);
       if (band) band.style.opacity = "0";
+      debug?.remove();
     };
   }, [scroll, highlighting, player, sheet, marker]);
 }
 
 function pageBottom(element: HTMLElement): number {
   return element.getBoundingClientRect().bottom + window.scrollY;
+}
+
+// --- Temporary diagnostics (remove once iPhone following is fixed) ---------------
+// Open a song with ?debug=follow to show a panel of what following wants and what
+// the browser does; ?debug=off hides it again. Remembered for the browser tab.
+
+interface DebugFrame {
+  state: string;
+  playing: boolean;
+  clock: number;
+  duration: number;
+  y: number;
+  target?: number;
+  position: number;
+  pausedFor: number;
+  gestureFor: number;
+  touching: boolean;
+  swiping: boolean;
+  touchIgnored: boolean;
+}
+
+function followDebug() {
+  let on = false;
+  try {
+    const flag = new URLSearchParams(location.search).get("debug");
+    if (flag === "follow") sessionStorage.setItem("debugFollow", "1");
+    if (flag === "off") sessionStorage.removeItem("debugFollow");
+    on = sessionStorage.getItem("debugFollow") === "1";
+  } catch {
+    on = location.search.includes("debug=follow");
+  }
+  if (!on) return null;
+
+  const panel = document.createElement("pre");
+  panel.style.cssText =
+    "position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 76px);z-index:9999;" +
+    "margin:0;padding:8px;border-radius:8px;background:rgba(0,0,0,.82);color:#7fff7f;" +
+    "font:11px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none";
+  document.body.appendChild(panel);
+
+  const started = performance.now();
+  let frames = 0;
+  let scrollCalls = 0;
+  let moved = 0;
+  let stuck = 0;
+  let pauses = 0;
+  let lastPause = "-";
+  let lastDelta = 0;
+  let lastDraw = 0;
+  const states: Record<string, number> = {};
+  const n = (v: number | undefined, digits = 1) =>
+    v === undefined || !Number.isFinite(v) ? String(v) : v.toFixed(digits);
+
+  return {
+    pause(cause: string) {
+      pauses++;
+      lastPause = `${cause} @${n((performance.now() - started) / 1000)}s`;
+    },
+    scrolled(before: number, after: number) {
+      scrollCalls++;
+      lastDelta = after - before;
+      if (after !== before) moved++;
+      else stuck++;
+    },
+    frame(now: number, f: DebugFrame) {
+      frames++;
+      states[f.state] = (states[f.state] ?? 0) + 1;
+      if (now - lastDraw < 250) return;
+      lastDraw = now;
+      const doc = document.documentElement;
+      panel.textContent = [
+        `state ${f.state}   playing ${f.playing}`,
+        `clock ${n(f.clock, 2)} / ${n(f.duration)}`,
+        `wanted y ${n(f.y)}  target ${n(f.target)}  position ${n(f.position, 2)}`,
+        `scrollY ${n(window.scrollY, 2)}  max ${n(doc.scrollHeight - window.innerHeight)}`,
+        `innerH ${window.innerHeight}  visualVP ${n(window.visualViewport?.height)} @${n(window.visualViewport?.offsetTop)}`,
+        `scrollTo calls ${scrollCalls}  moved ${moved}  no-op ${stuck}  lastΔ ${n(lastDelta, 2)}`,
+        `hand pause ${n(Math.max(0, f.pausedFor) / 1000)}s  gesture ${n(Math.max(0, f.gestureFor) / 1000)}s`,
+        `pauses ${pauses}  last ${lastPause}`,
+        `touching ${f.touching}  swiping ${f.swiping}  ignored ${f.touchIgnored}`,
+        `frames ${frames}  ${Object.entries(states)
+          .map(([k, v]) => `${k}:${v}`)
+          .join("  ")}`,
+        `scroller ${document.scrollingElement?.tagName}  ${navigator.userAgent.match(/(CriOS|Version|Chrome)\/[\d.]+/)?.[0] ?? ""}`,
+      ].join("\n");
+    },
+    remove() {
+      panel.remove();
+    },
+  };
 }
