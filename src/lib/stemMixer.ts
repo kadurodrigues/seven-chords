@@ -36,6 +36,8 @@ export const REGROUP_EVERY_MS = 5000;
 const SMOOTHING = 0.25;
 /** HTMLMediaElement.HAVE_FUTURE_DATA: enough buffered to keep playing. */
 const HAVE_FUTURE_DATA = 3;
+/** Longest wait (ms) for every stem to be ready before an aligned start goes anyway. */
+const ALIGN_TIMEOUT_MS = 4000;
 
 /** Counters for the Mixer's ?debug=mixer line. */
 export interface SyncStats {
@@ -78,6 +80,10 @@ export class StemMixer implements TimedPlayer {
   private soloed: Set<AudioStemId> = new Set();
   private playing = false;
   private settleUntil = 0;
+  /** While stems are paused, seeked and loading for an aligned start; see align(). */
+  private aligning = false;
+  private alignRun = 0;
+  private masterGain: GainNode | null = null;
   private lastRegroup = -Infinity;
   private smoothed: (number | undefined)[] = [];
   private lastRateChange: number[] = [];
@@ -230,6 +236,7 @@ export class StemMixer implements TimedPlayer {
       return;
     }
 
+    this.cancelAlign();
     for (const ch of this.channels) {
       if (!ch.element.paused) ch.element.pause();
     }
@@ -280,6 +287,7 @@ export class StemMixer implements TimedPlayer {
 
   pause() {
     if (!this.playing) return;
+    this.cancelAlign();
     this.pendingTime = this.currentTime;
     this.playing = false;
     for (const ch of this.channels) {
@@ -292,8 +300,10 @@ export class StemMixer implements TimedPlayer {
   seek(seconds: number) {
     const clamped = Math.min(Math.max(0, seconds), this.duration);
     this.pendingTime = clamped;
-    this.seekElements(clamped);
     this.shifted?.seek(clamped);
+    // While playing, the stems restart together from there; paused, they just move.
+    if (this.playing && this.currentSemitones === 0) void this.align(clamped);
+    else this.seekElements(clamped);
   }
 
   /**
@@ -303,6 +313,7 @@ export class StemMixer implements TimedPlayer {
    */
   syncDrift(now = performance.now()) {
     if (this.currentSemitones !== 0 || this.channels.length < 2 || !this.playing) return;
+    if (this.aligning) return;
     this.keepElementsRunning();
     const busy = this.channels.some(
       (ch) => ch.element.paused || ch.element.seeking || ch.element.readyState < HAVE_FUTURE_DATA,
@@ -342,12 +353,52 @@ export class StemMixer implements TimedPlayer {
 
   /** Seeks every stem to the lead's position at once, so they rebuffer and restart together. */
   regroup(now = performance.now()) {
-    if (this.currentSemitones !== 0) return;
+    if (this.currentSemitones !== 0 || this.aligning) return;
     const at = this.channels[0]?.element.currentTime ?? this.pendingTime;
     this.lastRegroup = now;
     this.stats.regroups++;
+    if (this.playing) void this.align(at);
+    else this.seekElements(at);
+  }
+
+  /**
+   * An aligned start, like a count-in: pause every stem, seek them all to `at`, wait
+   * until every one has loaded there, then start them all at once. Seeking stems
+   * while they play doesn't work on iPhone: each comes back after its own reload,
+   * one of them about half a second before the rest. Silent meanwhile, so a pause
+   * in the sound rather than a stutter.
+   */
+  private async align(at: number) {
+    const run = ++this.alignRun;
+    this.aligning = true;
+    this.setAligningMute(true);
+    for (const ch of this.channels) if (!ch.element.paused) ch.element.pause();
     this.seekElements(at);
-    this.keepElementsRunning();
+    await Promise.all(this.channels.map((ch) => whenReady(ch.element, ALIGN_TIMEOUT_MS)));
+    if (run !== this.alignRun) return;
+    this.aligning = false;
+    this.setAligningMute(false);
+    if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
+    this.resetSync();
+    for (const ch of this.channels) {
+      void ch.element.play().catch(() => {
+        if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
+        this.playing = false;
+        this.callbacks.onStateChange?.(false);
+      });
+    }
+  }
+
+  /** Ends an aligned start that's under way (pause, another seek, a key change). */
+  private cancelAlign() {
+    if (!this.aligning) return;
+    this.alignRun++;
+    this.aligning = false;
+    this.setAligningMute(false);
+  }
+
+  private setAligningMute(silent: boolean) {
+    if (this.masterGain) this.masterGain.gain.value = silent ? 0 : 1;
   }
 
   /** How syncing is going, for the Mixer's diagnostics line. */
@@ -398,6 +449,7 @@ export class StemMixer implements TimedPlayer {
       const context = this.context ?? (this.context = new AudioContext());
       const master = context.createGain();
       master.connect(context.destination);
+      this.masterGain = master;
       for (const ch of this.channels) {
         const source = context.createMediaElementSource(ch.element);
         const gain = context.createGain();
@@ -445,7 +497,7 @@ export class StemMixer implements TimedPlayer {
   }
 
   private keepElementsRunning() {
-    if (!this.playing || this.currentSemitones !== 0) return;
+    if (!this.playing || this.aligning || this.currentSemitones !== 0) return;
     for (const ch of this.channels) {
       if (!ch.element.paused || ch.element.ended) continue;
       void ch.element.play().catch(() => undefined);
@@ -455,16 +507,12 @@ export class StemMixer implements TimedPlayer {
   private startElements() {
     this.applyGains();
     if (this.context) void this.context.resume();
-    // Align every stem to the same instant before play() so they start together.
     const at = this.pendingTime || this.channels[0]?.element.currentTime || 0;
-    this.seekElements(at);
-    for (const ch of this.channels) {
-      void ch.element.play().catch(() => {
-        if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
-        this.playing = false;
-        this.callbacks.onStateChange?.(false);
-      });
-    }
+    // iOS only lets audio start from a tap, and align() starts the stems later, after
+    // they've loaded. Starting each one here, silently, within the tap, unlocks it.
+    this.setAligningMute(true);
+    for (const ch of this.channels) void ch.element.play().catch(() => undefined);
+    void this.align(at);
   }
 
   private readonly handleElementEnded = () => {
@@ -478,7 +526,7 @@ export class StemMixer implements TimedPlayer {
   };
 
   private readonly handleElementPause = () => {
-    if (this.currentSemitones !== 0 || !this.playing) return;
+    if (this.currentSemitones !== 0 || !this.playing || this.aligning) return;
     const lead = this.channels[0]?.element;
     if (!lead || lead.ended || !lead.paused) return;
     if (this.channels.some((c) => !c.element.paused)) {
@@ -582,6 +630,25 @@ export class StemMixer implements TimedPlayer {
     this.playing = next;
     this.callbacks.onStateChange?.(next);
   }
+}
+
+/** Resolves once `element` has loaded enough to play where it is, or after `timeoutMs`. */
+function whenReady(element: HTMLAudioElement, timeoutMs: number): Promise<void> {
+  const ready = () => !element.seeking && element.readyState >= HAVE_FUTURE_DATA;
+  if (ready()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const events = ["canplay", "canplaythrough", "seeked", "loadeddata"] as const;
+    const done = () => {
+      clearTimeout(timer);
+      for (const type of events) element.removeEventListener(type, check);
+      resolve();
+    };
+    const check = () => {
+      if (ready()) done();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    for (const type of events) element.addEventListener(type, check);
+  });
 }
 
 function clamp01(value: number): number {
