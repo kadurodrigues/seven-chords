@@ -1,6 +1,6 @@
 // Experimental multi-stem rehearsal player: several Demucs files share one clock,
-// each with its own gain (mute/solo). At 0 semitones they play as native <audio>
-// elements routed through Web Audio GainNodes (so mute never pauses a stem and
+// each with its own level (mute/solo). At 0 semitones they play as native <audio>
+// elements, levelled by their own volume and mute (so mute never pauses a stem and
 // desyncs the pack). When the key is shifted, stems are mixed to one buffer and
 // handed to ShiftedPlayer (SoundTouch), same idea as RecordingPlayer.
 
@@ -62,8 +62,6 @@ type StemChannel = {
   /** User fader 0–1. */
   gain: number;
   muted: boolean;
-  /** Web Audio fader; null until the graph is wired. */
-  gainNode: GainNode | null;
 };
 
 /**
@@ -83,7 +81,8 @@ export class StemMixer implements TimedPlayer {
   /** While stems are paused, seeked and loading for an aligned start; see align(). */
   private aligning = false;
   private alignRun = 0;
-  private masterGain: GainNode | null = null;
+  /** Every stem silent while an aligned start loads (see align()). */
+  private alignMuted = false;
   private lastRegroup = -Infinity;
   private smoothed: (number | undefined)[] = [];
   private lastRateChange: number[] = [];
@@ -92,7 +91,6 @@ export class StemMixer implements TimedPlayer {
   private currentSemitones = 0;
   private pendingTime = 0;
   private context: AudioContext | null = null;
-  private graphReady = false;
   private shifted: ShiftedPlayer | null = null;
   private mixing: Promise<ShiftedPlayer> | null = null;
   /** Decoded PCM per stem, filled lazily for pitch-shift. */
@@ -110,9 +108,6 @@ export class StemMixer implements TimedPlayer {
     this.callbacks = callbacks;
     this.stemIds = channels.map((c) => c.id);
     for (const ch of channels) {
-      // Elements always run unmuted at full element volume; loudness is GainNodes.
-      ch.element.volume = 1;
-      ch.element.muted = false;
       // Set once, so a speed nudge never shifts the pitch.
       ch.element.preservesPitch = true;
       ch.element.addEventListener("ended", this.handleElementEnded);
@@ -138,7 +133,6 @@ export class StemMixer implements TimedPlayer {
           objectUrl: native.objectUrl,
           gain: 1,
           muted: false,
-          gainNode: null,
         });
       }
     } catch (e) {
@@ -398,7 +392,8 @@ export class StemMixer implements TimedPlayer {
   }
 
   private setAligningMute(silent: boolean) {
-    if (this.masterGain) this.masterGain.gain.value = silent ? 0 : 1;
+    this.alignMuted = silent;
+    this.applyGains();
   }
 
   /** How syncing is going, for the Mixer's diagnostics line. */
@@ -440,44 +435,17 @@ export class StemMixer implements TimedPlayer {
   }
 
   /**
-   * Route each <audio> through a GainNode so mute/solo only changes gain — the
-   * element keeps decoding and advancing, which stops mute/unmute desync.
+   * Levels by each <audio>'s own volume and mute: never pauses or seeks, so the
+   * stems keep their clocks. Not through Web Audio (MediaElementSource): on iPhone,
+   * with several elements routed that way, all but the first fell behind by over a
+   * second within seconds. iOS ignores `volume`, so there only mute/solo apply.
    */
-  private ensureGraph() {
-    if (this.graphReady || typeof AudioContext === "undefined") return;
-    try {
-      const context = this.context ?? (this.context = new AudioContext());
-      const master = context.createGain();
-      master.connect(context.destination);
-      this.masterGain = master;
-      for (const ch of this.channels) {
-        const source = context.createMediaElementSource(ch.element);
-        const gain = context.createGain();
-        source.connect(gain);
-        gain.connect(master);
-        ch.gainNode = gain;
-        ch.element.volume = 1;
-        ch.element.muted = false;
-      }
-      this.graphReady = true;
-    } catch {
-      // Tests / older browsers: fall back to element.volume.
-      this.graphReady = false;
-    }
-  }
-
   private applyGains() {
-    this.ensureGraph();
+    const adjustable = canSetVolume();
     for (const ch of this.channels) {
       const g = this.effectiveGain(ch);
-      if (ch.gainNode) {
-        ch.gainNode.gain.value = g;
-        ch.element.volume = 1;
-        ch.element.muted = false;
-      } else {
-        ch.element.volume = g;
-        ch.element.muted = g === 0;
-      }
+      if (adjustable) ch.element.volume = g;
+      ch.element.muted = this.alignMuted || g === 0;
     }
   }
 
@@ -649,6 +617,25 @@ function whenReady(element: HTMLAudioElement, timeoutMs: number): Promise<void> 
     const timer = setTimeout(done, timeoutMs);
     for (const type of events) element.addEventListener(type, check);
   });
+}
+
+let volumeSettable: boolean | undefined;
+
+/**
+ * Whether this browser lets a page set an <audio>'s volume. iOS doesn't (it's the
+ * hardware buttons'), so there the Mixer offers mute and solo, but no faders.
+ */
+export function canSetVolume(): boolean {
+  if (volumeSettable === undefined) {
+    try {
+      const probe = new Audio();
+      probe.volume = 0.5;
+      volumeSettable = Math.abs(probe.volume - 0.5) < 0.01;
+    } catch {
+      volumeSettable = true;
+    }
+  }
+  return volumeSettable;
 }
 
 function clamp01(value: number): number {

@@ -80,7 +80,7 @@ Floating mixer for Demucs stems, split automatically on Replicate (below). Manua
 ### 3. Playback engine
 
 - [`src/lib/stemMixer.ts`](../src/lib/stemMixer.ts): synced multi-stem player
-- Mute/solo via **Web Audio GainNodes** (elements keep advancing — fixed mute/unmute desync)
+- Levels via each `<audio>`'s own `volume` and `muted` (elements never pause, so mute/solo can't desync them). Not Web Audio: routed through `MediaElementSource` on iPhone, all stems but the first fell 1–2 s behind within seconds (`?debug=mixer`). iOS ignores `volume`, so on iPhone/iPad the Mixer hides the faders and keeps mute/solo; volume is the phone's buttons
 - Aligned starts and calm drift sync (notes at the top of `stemMixer.ts`). On iPhone, seeking stems while they play doesn't work: each comes back after its own reload, and `?debug=mixer` showed vocals (the lead) ~0.5 s ahead of the rest after every seek, regrouping every 5 s. So play, seeking while playing, and regroups now do a count-in: pause every stem, seek all, wait until each has loaded (`canplay`, 4 s cap), then play all at once, silent meanwhile. iOS only allows starting audio from a tap, so the tap first starts each stem silently to unlock it. Between those, drift is smoothed and eased with a 2% speed nudge (past 50 ms, back under 15 ms, at most once a second per stem); past 300 ms the stems re-align, at most every 5 s. Mute/solo never seeks; Reset mix re-aligns. `?debug=mixer` shows the sync line in the Mixer (`?debug=off` hides it)
 - “Band without me” mutes the stem picked in **I play** (remembered per device, defaults to guitar)
 - Mix-bus pitch via SoundTouch when semitones ≠ 0

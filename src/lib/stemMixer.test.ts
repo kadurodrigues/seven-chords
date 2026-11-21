@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { StemMixer } from "./stemMixer";
+import { canSetVolume, StemMixer } from "./stemMixer";
 
 type Listener = () => void;
 
@@ -93,6 +93,9 @@ beforeEach(() => {
     createObjectURL: () => "blob:test",
     revokeObjectURL: () => undefined,
   });
+  // Probed once with a throwaway element; done here so it isn't counted as a stem.
+  canSetVolume();
+  FakeAudio.instances = [];
 });
 
 afterEach(() => {
@@ -124,7 +127,8 @@ describe("StemMixer", () => {
     mixer.setStemMuted("guitar", true);
     expect(mixer.isStemMuted("guitar")).toBe(true);
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
-    expect(FakeAudio.instances.every((a) => a.muted === false)).toBe(true);
+    // Muted by the element's own mute (not Web Audio), the others untouched.
+    expect(FakeAudio.instances.map((a) => a.muted)).toEqual([false, true]);
 
     mixer.setStemMuted("guitar", false);
     mixer.setStemSoloed("vocals", true);
@@ -298,6 +302,21 @@ describe("StemMixer", () => {
     await started();
     expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
     expect(mixer.isPlaying).toBe(false);
+    mixer.destroy();
+  });
+
+  it("sets each stem's level by its own volume, never pausing it", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    await started();
+    const [vocals, guitar] = FakeAudio.instances;
+    mixer.setStemGain("guitar", 0.5);
+    mixer.volume = 0.5;
+    expect(guitar!.volume).toBeCloseTo(0.25);
+    expect(vocals!.volume).toBeCloseTo(0.5);
+    mixer.setStemSoloed("vocals", true);
+    expect(FakeAudio.instances.map((a) => a.muted)).toEqual([false, true, true]);
+    expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
     mixer.destroy();
   });
 

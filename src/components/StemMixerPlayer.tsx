@@ -26,7 +26,7 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { isSongAudioSaved, loadSongAudio } from "@/lib/audio";
 import type { AudioLink } from "@/lib/audioSync";
 import { transposeChord } from "@/lib/chords";
-import { StemMixer, type SyncStats } from "@/lib/stemMixer";
+import { canSetVolume, StemMixer, type SyncStats } from "@/lib/stemMixer";
 import {
   AUDIO_STEM_IDS,
   AUDIO_STEM_LABELS,
@@ -556,17 +556,20 @@ export function StemMixerPlayer({
                   >
                     S
                   </button>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={gain}
-                    disabled={!ready}
-                    onChange={(e) => setGain(id, Number(e.target.value))}
-                    aria-label={`${AUDIO_STEM_LABELS[id]} volume`}
-                    className="min-w-0 flex-1 accent-amber-500"
-                  />
+                  {/* iPhone and iPad don't let a page set volume: mute and solo only. */}
+                  {canSetVolume() && (
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={gain}
+                      disabled={!ready}
+                      onChange={(e) => setGain(id, Number(e.target.value))}
+                      aria-label={`${AUDIO_STEM_LABELS[id]} volume`}
+                      className="min-w-0 flex-1 accent-amber-500"
+                    />
+                  )}
                 </li>
               );
             })}
@@ -641,19 +644,25 @@ export function StemMixerPlayer({
                 <Volume2 className="size-4" aria-hidden />
               )}
             </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={masterVolume}
-              onChange={(e) => setMasterVolume(Number(e.target.value))}
-              aria-label="Master volume"
-              className="min-w-0 flex-1 accent-amber-500"
-            />
-            <span className="w-10 text-right text-xs text-stone-500 tabular-nums">
-              {Math.round(masterVolume * 100)}%
-            </span>
+            {canSetVolume() ? (
+              <>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={masterVolume}
+                  onChange={(e) => setMasterVolume(Number(e.target.value))}
+                  aria-label="Master volume"
+                  className="min-w-0 flex-1 accent-amber-500"
+                />
+                <span className="w-10 text-right text-xs text-stone-500 tabular-nums">
+                  {Math.round(masterVolume * 100)}%
+                </span>
+              </>
+            ) : (
+              <span className="text-sm text-stone-500">Use the phone's buttons for volume.</span>
+            )}
           </div>
         </div>
       )}
