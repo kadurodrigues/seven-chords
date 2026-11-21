@@ -397,7 +397,8 @@ export class StemMixer implements TimedPlayer {
   }
 
   /**
-   * An aligned start, like a count-in: pause every stem, seek them all to `at`, wait
+   * An aligned start, like a count-in, for a seek or regroup while playing (not the
+   * first Play: see startElements): pause every stem, seek them all to `at`, wait
    * until every one has loaded there, then start them all at once. Seeking stems
    * while they play doesn't work on iPhone: each comes back after its own reload,
    * one of them about half a second before the rest. Silent meanwhile, so a pause
@@ -419,13 +420,7 @@ export class StemMixer implements TimedPlayer {
     this.resetSync();
     this.startedFrom = at;
     this.startedAt = performance.now();
-    for (const ch of this.channels) {
-      void ch.element.play().catch(() => {
-        if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
-        this.playing = false;
-        this.callbacks.onStateChange?.(false);
-      });
-    }
+    this.playElements();
   }
 
   /** Ends an aligned start that's under way (pause, another seek, a key change). */
@@ -517,15 +512,36 @@ export class StemMixer implements TimedPlayer {
     }
   }
 
+  /**
+   * Starts every stem at once, right away. Called from the tap on Play: iOS only
+   * lets audio start within a tap, so there's no waiting here (an aligned start,
+   * which pauses and waits for loading first, was refused until the third tap).
+   * Once a stem has played, later aligned starts (seeks, regroups) are allowed.
+   */
   private startElements() {
+    this.cancelAlign();
     this.applyGains();
     if (this.context) void this.context.resume();
     const at = this.pendingTime || this.channels[0]?.element.currentTime || 0;
-    // iOS only lets audio start from a tap, and align() starts the stems later, after
-    // they've loaded. Starting each one here, silently, within the tap, unlocks it.
-    this.setAligningMute(true);
-    for (const ch of this.channels) void ch.element.play().catch(() => undefined);
-    void this.align(at);
+    if (this.channels.some((ch) => Math.abs(ch.element.currentTime - at) > 0.05))
+      this.seekElements(at);
+    else this.resetSync();
+    this.startedFrom = at;
+    this.startedAt = performance.now();
+    this.playElements();
+  }
+
+  /** play() on every stem. If the browser refuses one, everything stops cleanly. */
+  private playElements() {
+    for (const ch of this.channels) {
+      void ch.element.play().catch((e: unknown) => {
+        // Interrupted by a pause or seek of ours: not a failure.
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        if (this.disposed || !this.playing || this.currentSemitones !== 0) return;
+        this.pause();
+        this.callbacks.onStateChange?.(false);
+      });
+    }
   }
 
   private readonly handleElementEnded = () => {

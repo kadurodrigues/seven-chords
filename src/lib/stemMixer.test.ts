@@ -276,34 +276,65 @@ describe("StemMixer", () => {
     mixer.destroy();
   });
 
-  it("starts every stem together, only once all have loaded", async () => {
+  it("Play starts every stem at once, within the tap (iOS refuses a later start)", async () => {
     const mixer = await threeStems();
-    const [, , piano] = FakeAudio.instances;
-    piano!.readyState = 1; // still loading
+    FakeAudio.instances[2]!.readyState = 1; // still loading: started anyway
+    mixer.play();
+    expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
+    expect(mixer.isPlaying).toBe(true);
+    mixer.destroy();
+  });
+
+  it("a refused start stops every stem", async () => {
+    const changes: boolean[] = [];
+    const mixer = await StemMixer.create(
+      { vocals: new Blob(["v"]), guitar: new Blob(["g"]) },
+      { onEnd: () => undefined, onStateChange: (p) => changes.push(p) },
+    );
+    FakeAudio.instances[1]!.play = function () {
+      this.paused = false;
+      return Promise.reject(new DOMException("Needs a tap", "NotAllowedError"));
+    };
     mixer.play();
     await started();
-    // Waiting for the piano: everything is held, nothing plays on its own.
+    expect(mixer.isPlaying).toBe(false);
     expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
-    expect(mixer.isPlaying).toBe(true);
+    expect(changes).toEqual([false]);
+    mixer.destroy();
+  });
+
+  it("a seek while playing restarts every stem together, once all have loaded", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    await started();
+    const [, , piano] = FakeAudio.instances;
+    piano!.readyState = 1; // will take a moment to load at the new spot
+    mixer.seek(6);
+    await started();
+    expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
+    expect(FakeAudio.instances.every((a) => a.currentTime === 6)).toBe(true);
+    expect(mixer.currentTime).toBe(6);
 
     piano!.readyState = 4;
     piano!.dispatch("canplay");
     await started();
     expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
-    expect(FakeAudio.instances.every((a) => a.currentTime === 0)).toBe(true);
     mixer.destroy();
   });
 
-  it("pausing during an aligned start leaves everything paused", async () => {
+  it("pausing during an aligned restart leaves everything paused", async () => {
     const mixer = await threeStems();
-    FakeAudio.instances[1]!.readyState = 1;
     mixer.play();
+    await started();
+    FakeAudio.instances[1]!.readyState = 1;
+    mixer.seek(4);
     mixer.pause();
     FakeAudio.instances[1]!.readyState = 4;
     FakeAudio.instances[1]!.dispatch("canplay");
     await started();
     expect(FakeAudio.instances.every((a) => a.paused)).toBe(true);
     expect(mixer.isPlaying).toBe(false);
+    expect(mixer.currentTime).toBe(4);
     mixer.destroy();
   });
 
