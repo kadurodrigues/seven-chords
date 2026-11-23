@@ -2,14 +2,11 @@ import {
   AudioLines,
   CloudOff,
   Guitar,
-  Link2,
   LoaderCircle,
   MicVocal,
-  Minus,
   Pause,
   Piano,
   Play,
-  Plus,
   RotateCcw,
   SlidersHorizontal,
   Volume1,
@@ -25,7 +22,6 @@ import { FloatingWindow } from "@/components/FloatingWindow";
 import { useStoredState } from "@/hooks/useStoredState";
 import { isSongAudioSaved, loadSongAudio } from "@/lib/audio";
 import type { AudioLink } from "@/lib/audioSync";
-import { transposeChord } from "@/lib/chords";
 import { canSetVolume, StemMixer } from "@/lib/stemMixer";
 import {
   AUDIO_STEM_IDS,
@@ -34,9 +30,6 @@ import {
   type AudioStemId,
   type AudioStems,
 } from "@/lib/stems";
-
-/** Half steps up or down; further than this sounds artificial. */
-const MAX_SHIFT = 6;
 
 const STEM_ICONS: Record<AudioStemId, LucideIcon> = {
   vocals: MicVocal,
@@ -55,35 +48,24 @@ function unlockAudioSession() {
 type Status = "loading" | "ready" | "error";
 
 /**
- * Experimental floating mixer for Demucs stems. Shared playhead, per-stem volume /
- * mute / solo, and “band without me” (mute the stem the player picked as their
- * own, remembered on this device). Pitch shifts the whole mix.
+ * Floating mixer for Demucs stems. Shared playhead, per-stem mute / solo (and
+ * volume where the browser allows it), and “band without me” (mute the stem the
+ * player picked as their own, remembered on this device). Always plays as
+ * recorded: no key change, which would decode every part into memory.
  */
 export function StemMixerPlayer({
   stems,
   title,
-  originalKey,
-  chordSemitones,
-  defaultSemitones,
   onClose,
   onLink,
 }: {
   stems: AudioStems;
   title: string;
-  originalKey: string;
-  chordSemitones: number;
-  defaultSemitones: number;
   onClose: () => void;
   /** Lets the song page follow the mixer (scrolling, highlight, toolbar), as with AudioPlayer. */
   onLink?: (link: AudioLink | null) => void;
 }) {
   const stemKey = audioStemPaths(stems).join("|");
-  const [changed, setChanged] = useStoredState<{ from: number; to: number } | null>(
-    `stemKey:${stemKey}`,
-    null,
-  );
-  const semitones = changed?.from === defaultSemitones ? changed.to : defaultSemitones;
-  const setSemitones = (to: number) => setChanged({ from: defaultSemitones, to });
 
   const [masterVolume, setMasterVolume] = useStoredState("stemMasterVolume", 1);
   const [stemGains, setStemGains] = useStoredState<Partial<Record<AudioStemId, number>>>(
@@ -104,7 +86,6 @@ export function StemMixerPlayer({
   const [solos, setSolos] = useState<Partial<Record<AudioStemId, boolean>>>({});
 
   const mixer = useRef<StemMixer | null>(null);
-  const semitonesRef = useRef(semitones);
   const masterRef = useRef(masterVolume);
   const gainsRef = useRef(stemGains);
   const queued = useRef<{ from?: number } | null>(null);
@@ -143,7 +124,6 @@ export function StemMixerPlayer({
           if (g !== undefined) created.setStemGain(id, g);
         }
         created.volume = masterRef.current;
-        created.semitones = semitonesRef.current;
         mixer.current = created;
         setDuration(created.duration);
         setLevels(Object.fromEntries(created.stemIds.map((id) => [id, created.getStemGain(id)])));
@@ -186,11 +166,6 @@ export function StemMixerPlayer({
       setTime(0);
     };
   }, [stemKey, stems]);
-
-  useEffect(() => {
-    semitonesRef.current = semitones;
-    if (mixer.current) mixer.current.semitones = semitones;
-  }, [semitones]);
 
   useEffect(() => {
     masterRef.current = masterVolume;
@@ -325,8 +300,6 @@ export function StemMixerPlayer({
   };
 
   const ready = status === "ready";
-  const keyName = originalKey ? transposeChord(originalKey, semitones) : "";
-  const offset = semitones > 0 ? `+${semitones}` : `${semitones}`;
   const roundButton =
     "flex size-9 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-200 disabled:opacity-30 dark:text-stone-300 dark:hover:bg-stone-800";
   const chip =
@@ -446,10 +419,6 @@ export function StemMixerPlayer({
             </button>
           </div>
 
-          <p className="mt-2 text-xs text-stone-500">
-            Experimental · split parts can bleed into each other (guitar may pick up keys).
-          </p>
-
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -553,60 +522,6 @@ export function StemMixerPlayer({
               );
             })}
           </ul>
-
-          <div className="mt-3 flex items-center gap-2">
-            <div
-              role="group"
-              aria-label="Mixer key"
-              className="flex h-10 items-center rounded-full bg-stone-100 px-0.5 dark:bg-stone-800"
-            >
-              <button
-                type="button"
-                onClick={() => setSemitones(Math.max(-MAX_SHIFT, semitones - 1))}
-                disabled={semitones <= -MAX_SHIFT}
-                aria-label="Mixer down a half step"
-                className={roundButton}
-              >
-                <Minus className="size-4" aria-hidden />
-              </button>
-              <span className="flex min-w-24 items-baseline justify-center gap-1.5 px-1 whitespace-nowrap">
-                {keyName ? (
-                  <>
-                    <span className="text-sm text-stone-500">Key</span>
-                    <span className="text-chord font-semibold">{keyName}</span>
-                    {semitones !== 0 && (
-                      <span className="text-xs text-stone-500 tabular-nums">{offset}</span>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-sm text-stone-500 tabular-nums">
-                    {semitones === 0 ? "Original" : `${offset} half steps`}
-                  </span>
-                )}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSemitones(Math.min(MAX_SHIFT, semitones + 1))}
-                disabled={semitones >= MAX_SHIFT}
-                aria-label="Mixer up a half step"
-                className={roundButton}
-              >
-                <Plus className="size-4" aria-hidden />
-              </button>
-            </div>
-            {semitones !== chordSemitones ? (
-              <button
-                type="button"
-                onClick={() => setSemitones(chordSemitones)}
-                className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 dark:text-stone-300 dark:hover:bg-stone-800"
-                title="Play the mixer in the key the chords are in"
-              >
-                <Link2 className="size-4" aria-hidden /> Match chords
-              </button>
-            ) : (
-              <span className="px-2 text-sm text-stone-500">Same key as the chords</span>
-            )}
-          </div>
 
           <div className="mt-2 flex items-center gap-2">
             <button

@@ -668,9 +668,6 @@ export function SongView({
           key={stemPaths.join("|")}
           stems={stems}
           title={song.title}
-          originalKey={originalKey || ""}
-          chordSemitones={nearest(transpose)}
-          defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeStems}
           onLink={linkMix}
         />

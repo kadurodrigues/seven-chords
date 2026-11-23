@@ -84,13 +84,13 @@ Floating mixer for Demucs stems, split automatically on Replicate (below). Manua
 - Own clock: on iPhone, stems paused, seeked and restarted by code kept playing while reporting `currentTime` 0, freezing the progress bar and page following. `currentTime` is the lead stem's time once it moves past where they were started together, otherwise the mixer's clock counted from that start (`performance.now()`); with no stem time, drift sync is skipped and the mixer's clock ends the song. `syncStats.clock` says `stems` or `own`
 - Start together, then leave alone (notes at the top of `stemMixer.ts`). Play starts every stem within the tap (iOS refuses a later start); a seek while playing, Reset mix, or a stem that stops on its own (a stall) does an aligned restart: pause all, seek all, wait until each has loaded (`canplay`, 4 s cap), play all at once. No corrections while playing: on iPhone the reported times are unreliable (some lag what's heard by ~0.34 s, some stay at 0), and correcting by them (speed nudges, re-seeking every ~5 s) put in-step parts out of step and stuttered. Drift is only measured (`syncStats`); the temporary `?debug=mixer` line that showed it was removed
 - “Band without me” mutes the stem picked in **I play** (remembered per device, defaults to guitar)
-- Mix-bus pitch via SoundTouch when semitones ≠ 0
+- Always plays as recorded: the Mixer window's key control was removed on 2026-11-23 (shifting decodes every stem into memory, a poor fit for iPhone). `StemMixer` still supports `semitones` (mix-bus SoundTouch), unused by the UI
 
 ### 4. Floating mixer UI
 
 - [`src/components/StemMixerPlayer.tsx`](../src/components/StemMixerPlayer.tsx)
 - Song screen: ⋯ menu → **Mixer** ([`SongView`](../src/components/SongView.tsx) / [`SongActions`](../src/components/SongActions.tsx))
-- Bleed disclaimer in the UI
+- No disclaimer text (the "Experimental · parts can bleed" note was removed on 2026-11-23)
 
 ---
 
