@@ -1,7 +1,10 @@
 import {
   AudioLines,
+  Check,
   Eye,
   FileUp,
+  Folder as FolderIcon,
+  FolderPlus,
   LoaderCircle,
   Minus,
   MonitorPlay,
@@ -37,6 +40,16 @@ import { ordinalFret } from "@/lib/frets";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
 import { useIsAdmin } from "@/lib/admins";
+import {
+  folderChanges,
+  folderNameProblem,
+  useCreateFolder,
+  useFolderItems,
+  useFolders,
+  useToggleFolderSong,
+  type Folder,
+} from "@/lib/folders";
+import { useStoredState } from "@/hooks/useStoredState";
 import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
@@ -84,11 +97,31 @@ function SongForm({ song }: { song?: Song }) {
   const remove = useDeleteSong();
   const setAudio = useSetSongAudio();
   const isAdmin = useIsAdmin();
-  // A recording that couldn't be uploaded when the song was first saved.
-  const { state } = useLocation() as { state: { audioError?: string } | null };
+  // A recording (or folders) that couldn't be saved when the song was first saved.
+  const { state } = useLocation() as {
+    state: { audioError?: string; folderError?: string } | null;
+  };
   /** A recording to attach on save (a File), to take off (null), or no change (undefined). */
   const [audio, setAudioChange] = useState<File | null | undefined>(undefined);
   const [audioError, setAudioError] = useState(state?.audioError ?? "");
+  // Folders the song is in. Unchanged (null) follows what's saved; a new song starts
+  // in the folder open on the Songs tab, if any.
+  const folders = useFolders().data ?? [];
+  const folderItems = useFolderItems().data ?? [];
+  const toggleFolder = useToggleFolderSong();
+  const [openFolder] = useStoredState("songFolder", "");
+  const savedFolderIds = song
+    ? folderItems.filter((i) => i.song_id === song.id).map((i) => i.folder_id)
+    : [];
+  const [pickedFolders, setPickedFolders] = useState<string[] | null>(() =>
+    !song && openFolder ? [openFolder] : null,
+  );
+  const folderIds = (pickedFolders ?? savedFolderIds).filter((id) =>
+    folders.some((f) => f.id === id),
+  );
+  const folderMoves = folderChanges(savedFolderIds, folderIds);
+  const foldersChanged = folderMoves.length > 0;
+  const [folderError, setFolderError] = useState(state?.folderError ?? "");
   const { confirm, dialog } = useConfirm();
   const initial: SongFields = song
     ? {
@@ -114,7 +147,8 @@ function SongForm({ song }: { song?: Song }) {
   const shapesKey = guessKey(parsed);
   const keyGuess = shapesKey && transposeChord(shapesKey, fields.chart_capo);
   const video = parseYouTube(fields.youtube_url);
-  const dirty = JSON.stringify(fields) !== JSON.stringify(initial) || audio !== undefined;
+  const dirty =
+    JSON.stringify(fields) !== JSON.stringify(initial) || audio !== undefined || foldersChanged;
   // Opened from a setlist: back there, rather than to the song's own screen.
   const back = params.get("back");
   const returnTo = back?.startsWith("/") && !back.startsWith("//") ? back : null;
@@ -243,6 +277,25 @@ function SongForm({ song }: { song?: Song }) {
       );
       if (!attached) return;
     }
+    if (foldersChanged) {
+      setFolderError("");
+      const filed = await (async () => {
+        for (const change of folderMoves)
+          await toggleFolder.mutateAsync({ ...change, songId: saved.id });
+      })().then(
+        () => true,
+        (e: unknown) => {
+          const message = `The song is saved, but its folders couldn't be updated: ${
+            e instanceof Error ? e.message : "unknown error"
+          }. Try again.`;
+          if (song) setFolderError(message);
+          else
+            navigate(`/songs/${saved.id}/edit`, { replace: true, state: { folderError: message } });
+          return false;
+        },
+      );
+      if (!filed) return;
+    }
     if (setlist) {
       const added = await addToSetlist
         .mutateAsync({ setlistId: setlist.id, songIds: [saved.id] })
@@ -289,7 +342,8 @@ function SongForm({ song }: { song?: Song }) {
   };
 
   const saveLabel = setlist ? `Add to ${setlist.name}` : song ? "Save changes" : "Save song";
-  const busy = save.isPending || addToSetlist.isPending || setAudio.isPending;
+  const busy =
+    save.isPending || addToSetlist.isPending || setAudio.isPending || toggleFolder.isPending;
   const error = save.error ?? remove.error ?? addToSetlist.error;
 
   return (
@@ -395,6 +449,16 @@ function SongForm({ song }: { song?: Song }) {
             error={audioError}
           />
         </div>
+
+        <FolderField
+          folders={folders}
+          value={folderIds}
+          onChange={(ids) => {
+            setPickedFolders(ids);
+            setFolderError("");
+          }}
+          error={folderError}
+        />
 
         {/* Splitting costs money, so only admins get the button; anyone sees parts a song has. */}
         {!isAdmin
@@ -567,6 +631,115 @@ function PasteHint() {
 }
 
 /** The song's YouTube video: paste a link, see its thumbnail to check it's the right one. */
+/**
+ * The folders the song goes in (several allowed), saved with the song. A new
+ * folder can be made here, and is ticked straight away.
+ */
+function FolderField({
+  folders,
+  value,
+  onChange,
+  error,
+}: {
+  folders: Folder[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  error: string;
+}) {
+  const create = useCreateFolder();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const toggle = (id: string) =>
+    onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+
+  const createFolder = async () => {
+    const why = folderNameProblem(name, folders);
+    if (why) return setProblem(why);
+    const folder = await create.mutateAsync(name).catch((e: unknown) => {
+      setProblem(e instanceof Error ? e.message : "Couldn't make the folder.");
+      return null;
+    });
+    if (!folder) return;
+    onChange([...value, folder.id]);
+    setName("");
+    setNaming(false);
+  };
+
+  const chip = (active: boolean) =>
+    `flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${
+      active
+        ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+        : "bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800"
+    }`;
+
+  return (
+    <div className="mt-4">
+      <div role="group" aria-label="Folders" className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 flex items-center gap-1.5 text-sm text-stone-500 dark:text-stone-400">
+          <FolderIcon className="size-5" aria-hidden /> Folders
+        </span>
+        {folders.map((folder) => {
+          const inIt = value.includes(folder.id);
+          return (
+            <button
+              key={folder.id}
+              type="button"
+              onClick={() => toggle(folder.id)}
+              aria-pressed={inIt}
+              className={chip(inIt)}
+            >
+              {inIt && <Check className="size-4" aria-hidden />}
+              {folder.name}
+            </button>
+          );
+        })}
+        {naming ? (
+          <span className="flex items-center gap-1.5">
+            <input
+              className="h-9 w-40 rounded-full border border-stone-300 bg-transparent px-3.5 text-sm outline-none focus:border-amber-500 dark:border-stone-700"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setProblem(null);
+              }}
+              // Enter makes the folder, rather than submitting the whole song.
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void createFolder();
+                }
+                if (e.key === "Escape") setNaming(false);
+              }}
+              placeholder="Folder name"
+              maxLength={60}
+              aria-label="New folder name"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => void createFolder()}
+              disabled={create.isPending}
+              className="h-9 rounded-full bg-amber-500 px-3.5 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-50"
+            >
+              Add
+            </button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setNaming(true)} className={chip(false)}>
+            <FolderPlus className="size-4" aria-hidden /> New folder
+          </button>
+        )}
+      </div>
+      {(problem || error) && (
+        <p className="mt-2 text-sm text-red-600 dark:text-red-400" role="alert">
+          {problem || error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /**
  * A recording to rehearse with, played on the song screen in whatever key the song
  * is set to. Uploaded when the song is saved.

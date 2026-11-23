@@ -60,6 +60,19 @@ export function folderCounts(songs: Song[], items: FolderItem[]): Map<string, nu
   return counts;
 }
 
+/** What to add and take away to go from the folders a song is in to the ones picked. */
+export function folderChanges(
+  saved: string[],
+  picked: string[],
+): { folderId: string; inFolder: boolean }[] {
+  return [
+    ...picked.filter((id) => !saved.includes(id)).map((folderId) => ({ folderId, inFolder: true })),
+    ...saved
+      .filter((id) => !picked.includes(id))
+      .map((folderId) => ({ folderId, inFolder: false })),
+  ];
+}
+
 /** A name for a folder, trimmed; or why it can't be used. */
 export function folderNameProblem(name: string, folders: Folder[], except?: string): string | null {
   const trimmed = name.trim();
