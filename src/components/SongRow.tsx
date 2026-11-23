@@ -21,6 +21,7 @@ export function SongRow({
   note,
   singer,
   intro,
+  showCapo = false,
 }: {
   song: Song | undefined;
   to?: string;
@@ -34,6 +35,11 @@ export function SongRow({
   singer?: string;
   /** In a setlist: the instrument that starts it alone at this gig. */
   intro?: string;
+  /**
+   * The capo badge: in a setlist, where it's worth knowing before the song starts.
+   * In the library it's left to the song's own page.
+   */
+  showCapo?: boolean;
 }) {
   const key = song?.key ? transposeChord(song.key, song.transpose) : "";
   const body = (
@@ -53,12 +59,12 @@ export function SongRow({
           <span className="truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
           {badge}
         </span>
-        {song && (song.artist || song.capo || intro || singer) && (
+        {song && (song.artist || (showCapo && song.capo) || intro || singer) && (
           <span className="flex min-w-0 items-center gap-2">
             {song.artist && (
               <span className="truncate text-stone-600 dark:text-stone-400">{song.artist}</span>
             )}
-            {song.capo > 0 && (
+            {showCapo && song.capo > 0 && (
               <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
                 Capo {ordinalFret(song.capo)} fret
               </span>

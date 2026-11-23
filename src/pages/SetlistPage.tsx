@@ -309,6 +309,7 @@ export function SetlistPage() {
                     song={song}
                     singer={entry.singer}
                     intro={entry.intro}
+                    showCapo
                     to={reordering ? undefined : `/setlists/${setlist.id}/play/${index + 1}`}
                     leading={order}
                     trailing={
