@@ -71,6 +71,35 @@ export function useSaveSetlist() {
   });
 }
 
+/** Moves a played setlist into Archived (or back out). Owner only. */
+export function useArchiveSetlist() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, archived }: { id: string; archived: boolean }) => {
+      const { data, error } = await supabase
+        .from("setlists")
+        .update({ archived_at: archived ? new Date().toISOString() : null })
+        .eq("id", id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    },
+    onMutate: ({ id, archived }) =>
+      queryClient.setQueryData<Setlist[]>(setlistsKey, (setlists = []) =>
+        setlists.map((s) =>
+          s.id === id ? { ...s, archived_at: archived ? new Date().toISOString() : null } : s,
+        ),
+      ),
+    onError: () => queryClient.invalidateQueries({ queryKey: setlistsKey }),
+  });
+}
+
+/** Whether a setlist's gig is still ahead (or today), so it can be shared. */
+export function isUpcoming(setlist: Pick<Setlist, "gig_date">, today = todayIso()): boolean {
+  return setlist.gig_date >= today;
+}
+
 export function useDeleteSetlist() {
   const queryClient = useQueryClient();
   return useMutation({
