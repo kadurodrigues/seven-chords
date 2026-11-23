@@ -51,7 +51,7 @@ export function SongActions({
   place,
   afterDelete,
   onRemoveFromSetlist,
-  onSetSinger,
+  onSetGigDetails,
   returnTo,
   controls,
   canEdit = true,
@@ -62,8 +62,8 @@ export function SongActions({
   afterDelete?: string;
   /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
   onRemoveFromSetlist?: () => void;
-  /** Given in a setlist: adds "Singer…", to set who sings it at this gig. */
-  onSetSinger?: () => void;
+  /** Given in a setlist: adds "Singer and intro…", for who sings it and starts it at this gig. */
+  onSetGigDetails?: () => void;
   /** Where the editor goes back to, when not the song's own screen. */
   returnTo?: string;
   /** On a song's screen: the view's switches, from SongView. */
@@ -254,15 +254,15 @@ export function SongActions({
                   </Item>
                 </>
               )}
-              {place === "list" && onSetSinger && (
+              {place === "list" && onSetGigDetails && (
                 <Item
                   icon={Mic}
                   onClick={() => {
                     close();
-                    onSetSinger();
+                    onSetGigDetails();
                   }}
                 >
-                  Singer…
+                  Singer and intro…
                 </Item>
               )}
               {place === "list" && onRemoveFromSetlist && (

@@ -84,6 +84,7 @@ export function SetlistPlay() {
         key={entry.id}
         song={playable(song)}
         singer={entry.singer}
+        intro={entry.intro}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
         // Only the owner marks where the audio is on the page; bandmates follow along.
@@ -119,7 +120,7 @@ export function SetlistPlay() {
                   </span>
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-lg font-semibold">{next.title}</span>
-                    <IntroBadge intro={next.intro} short />
+                    <IntroBadge intro={entries[index + 1]?.intro} short />
                   </span>
                 </span>
                 <ChevronRight className="size-6 shrink-0 text-amber-500" aria-hidden />

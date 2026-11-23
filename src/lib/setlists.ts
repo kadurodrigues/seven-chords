@@ -152,17 +152,31 @@ export function useRemoveFromSetlist() {
   });
 }
 
-/** Sets who sings a song at this gig (empty to clear). Owner only. */
-export function useSetEntrySinger() {
+/**
+ * Sets who sings a song at this gig and which instrument starts it alone (empty
+ * for none). Owner only.
+ */
+export function useSetEntryDetails() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ entryId, singer }: { entryId: string; singer: string }) => {
-      const { error } = await supabase.from("setlist_songs").update({ singer }).eq("id", entryId);
+    mutationFn: async ({
+      entryId,
+      singer,
+      intro,
+    }: {
+      entryId: string;
+      singer: string;
+      intro: string;
+    }) => {
+      const { error } = await supabase
+        .from("setlist_songs")
+        .update({ singer, intro })
+        .eq("id", entryId);
       if (error) throw error;
     },
-    onMutate: ({ entryId, singer }) =>
+    onMutate: ({ entryId, singer, intro }) =>
       setEntries(queryClient, (entries) =>
-        entries.map((e) => (e.id === entryId ? { ...e, singer } : e)),
+        entries.map((e) => (e.id === entryId ? { ...e, singer, intro } : e)),
       ),
     onError: () => queryClient.invalidateQueries({ queryKey: entriesKey }),
   });

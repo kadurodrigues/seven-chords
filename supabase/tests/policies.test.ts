@@ -846,3 +846,48 @@ describe("song folders", () => {
     );
   });
 });
+
+describe("intro per setlist entry", () => {
+  const GIG = "ffffffff-0000-0000-0000-000000000001";
+  const SONG = "ffffffff-0000-0000-0000-000000000002";
+  const ENTRY = "ffffffff-0000-0000-0000-000000000003";
+  const intro = async (user: string) =>
+    (await as(user, "select intro from public.setlist_songs where id = $1", [ENTRY])).rows;
+
+  beforeAll(async () => {
+    await as(A, "insert into public.songs (id, title) values ($1, 'Opens')", [SONG]);
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Intros', '2099-03-01')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_songs (id, setlist_id, song_id, position) values ($1, $2, $3, 1)",
+      [ENTRY, GIG, SONG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [GIG],
+    );
+  });
+
+  test("songs have no intro of their own any more", async () => {
+    await expect(as(A, "select intro from public.songs")).rejects.toThrow(/intro/);
+  });
+
+  test("the owner sets it for this gig; a bandmate reads it but can't change it", async () => {
+    expect(await intro(A)).toEqual([{ intro: "" }]);
+    await as(A, "update public.setlist_songs set intro = 'keys' where id = $1", [ENTRY]);
+    expect(await intro(B)).toEqual([{ intro: "keys" }]);
+    await as(B, "update public.setlist_songs set intro = 'drums' where id = $1", [ENTRY]);
+    expect(await intro(A)).toEqual([{ intro: "keys" }]);
+  });
+
+  test("only a known instrument", async () => {
+    await expect(
+      as(A, "update public.setlist_songs set intro = 'kazoo' where id = $1", [ENTRY]),
+    ).rejects.toThrow(/check constraint/);
+  });
+});

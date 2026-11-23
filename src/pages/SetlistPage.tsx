@@ -21,7 +21,7 @@ import { SongPicker } from "@/components/SongPicker";
 import { HeaderActions, HeaderBack } from "@/components/AppHeader";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { ShareDialog } from "@/components/ShareDialog";
-import { SingerDialog } from "@/components/SingerDialog";
+import { GigDetailsDialog } from "@/components/GigDetailsDialog";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { iconButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -34,7 +34,7 @@ import {
   useMoveInSetlist,
   useArchiveSetlist,
   useRemoveFromSetlist,
-  useSetEntrySinger,
+  useSetEntryDetails,
   useSetlist,
   type SetlistEntry,
 } from "@/lib/setlists";
@@ -56,9 +56,9 @@ export function SetlistPage() {
   const [reordering, setReordering] = useState(false);
   const [picking, setPicking] = useState(false);
   const [sharing, setSharing] = useState(false);
-  /** The entry whose singer is being set. */
-  const [singerFor, setSingerFor] = useState<SetlistEntry | null>(null);
-  const setSinger = useSetEntrySinger();
+  /** The entry whose singer and intro are being set. */
+  const [detailsFor, setDetailsFor] = useState<SetlistEntry | null>(null);
+  const setDetails = useSetEntryDetails();
   const navigate = useNavigate();
   const me = useUserId();
   const shares = useShares();
@@ -113,7 +113,7 @@ export function SetlistPage() {
   const songById = new Map(songs.data?.map((song) => [song.id, song]));
   const when = gigWhen(setlist.gig_date);
   const error =
-    add.error ?? remove.error ?? move.error ?? leave.error ?? archive.error ?? setSinger.error;
+    add.error ?? remove.error ?? move.error ?? leave.error ?? archive.error ?? setDetails.error;
   const owner = shared?.owner_name || "a bandmate";
 
   const leaveSetlist = async () => {
@@ -137,12 +137,13 @@ export function SetlistPage() {
       <HeaderBack to="/" label="Setlists" />
       {editing && <SetlistDialog setlist={setlist} onClose={() => setEditing(false)} />}
       {sharing && <ShareDialog setlist={setlist} onClose={() => setSharing(false)} />}
-      {singerFor && (
-        <SingerDialog
-          title={songById.get(singerFor.song_id)?.title ?? "this song"}
-          singer={singerFor.singer ?? ""}
-          onSave={(singer) => setSinger.mutate({ entryId: singerFor.id, singer })}
-          onClose={() => setSingerFor(null)}
+      {detailsFor && (
+        <GigDetailsDialog
+          title={songById.get(detailsFor.song_id)?.title ?? "this song"}
+          singer={detailsFor.singer ?? ""}
+          intro={detailsFor.intro ?? ""}
+          onSave={(details) => setDetails.mutate({ entryId: detailsFor.id, ...details })}
+          onClose={() => setDetailsFor(null)}
         />
       )}
       {dialog}
@@ -307,6 +308,7 @@ export function SetlistPage() {
                   <SongRow
                     song={song}
                     singer={entry.singer}
+                    intro={entry.intro}
                     to={reordering ? undefined : `/setlists/${setlist.id}/play/${index + 1}`}
                     leading={order}
                     trailing={
@@ -316,7 +318,7 @@ export function SetlistPage() {
                             song={song}
                             place="list"
                             onRemoveFromSetlist={() => remove.mutate(entry.id)}
-                            onSetSinger={() => setSingerFor(entry)}
+                            onSetGigDetails={() => setDetailsFor(entry)}
                           />
                         )
                       ) : (
