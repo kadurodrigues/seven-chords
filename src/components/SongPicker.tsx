@@ -1,12 +1,17 @@
-import { Check, Search, X } from "lucide-react";
+import { Check, Folder as FolderIcon, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useLibrary } from "@/hooks/useOwned";
+import { folderCounts, songsInFolder, useFolderItems, useFolders } from "@/lib/folders";
 import { matchesSearch } from "@/lib/songs";
 
 import { iconButton, primaryButton } from "./ui";
 
-/** A full-screen list of the library for picking songs to add to a setlist. */
+/**
+ * A full-screen list of the library for picking songs to add to a setlist, which
+ * can be narrowed to one of your folders. Only your own songs: a setlist holds
+ * those alone, so bandmates' songs filed in a folder aren't offered.
+ */
 export function SongPicker({
   alreadyIn,
   onAdd,
@@ -23,7 +28,17 @@ export function SongPicker({
   const [search, setSearch] = useState("");
   // In the order they were ticked, which is the order they're added in.
   const [picked, setPicked] = useState<string[]>([]);
-  const visible = songs.data?.filter((song) => matchesSearch(song, search)) ?? [];
+  const folders = useFolders().data ?? [];
+  const items = useFolderItems().data ?? [];
+  const [folderId, setFolderId] = useState("");
+  const folder = folders.find((f) => f.id === folderId) ?? null;
+  const library = songs.data ?? [];
+  const counts = folderCounts(library, items);
+  // Folders with none of your own songs have nothing to offer here.
+  const usable = folders.filter((f) => (counts.get(f.id) ?? 0) > 0);
+  const listed = folder ? songsInFolder(library, items, folder.id) : library;
+  const visible = listed.filter((song) => matchesSearch(song, search));
+  const unpicked = visible.filter((song) => !picked.includes(song.id));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -63,6 +78,51 @@ export function SongPicker({
             autoFocus
           />
         </label>
+
+        {usable.length > 0 && (
+          <div className="mx-4 mt-3 flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Folders"
+              className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 py-0.5"
+            >
+              {[{ id: "", name: "All" }, ...usable].map((f) => {
+                const active = f.id === (folder?.id ?? "");
+                return (
+                  <button
+                    key={f.id || "all"}
+                    type="button"
+                    onClick={() => setFolderId(f.id)}
+                    aria-pressed={active}
+                    className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold whitespace-nowrap transition-colors ${
+                      active
+                        ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+                        : "bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                    }`}
+                  >
+                    {f.id && <FolderIcon className="size-3.5 opacity-70" aria-hidden />}
+                    {f.name}
+                    {f.id && (
+                      <span className="font-normal opacity-60 tabular-nums">
+                        {counts.get(f.id)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {/* Building a set from a folder: tick everything shown in one go. */}
+            {folder && unpicked.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPicked((current) => [...current, ...unpicked.map((s) => s.id)])}
+                className="shrink-0 rounded-full px-2.5 py-1 text-sm font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-500/10"
+              >
+                Pick all
+              </button>
+            )}
+          </div>
+        )}
 
         <ul className="mt-2 flex-1 divide-y divide-stone-200 overflow-y-auto px-4 dark:divide-stone-800">
           {songs.data?.length === 0 && (
