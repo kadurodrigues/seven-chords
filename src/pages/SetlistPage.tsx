@@ -1,4 +1,6 @@
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
   ArrowUp,
   Library,
@@ -24,10 +26,12 @@ import { SongRow } from "@/components/SongRow";
 import { iconButton, primaryButton, secondaryButton } from "@/components/ui";
 import {
   gigWhen,
+  isUpcoming,
   parseGigDate,
   positionForMove,
   useAddToSetlist,
   useMoveInSetlist,
+  useArchiveSetlist,
   useRemoveFromSetlist,
   useSetlist,
 } from "@/lib/setlists";
@@ -54,6 +58,7 @@ export function SetlistPage() {
   const shares = useShares();
   const markSeen = useMarkShareSeen();
   const leave = useRemoveShare();
+  const archive = useArchiveSetlist();
   const { playable } = usePlaySettings();
   const { confirm, dialog } = useConfirm();
 
@@ -98,7 +103,7 @@ export function SetlistPage() {
 
   const songById = new Map(songs.data?.map((song) => [song.id, song]));
   const when = gigWhen(setlist.gig_date);
-  const error = add.error ?? remove.error ?? move.error ?? leave.error;
+  const error = add.error ?? remove.error ?? move.error ?? leave.error ?? archive.error;
   const owner = shared?.owner_name || "a bandmate";
 
   const leaveSetlist = async () => {
@@ -123,7 +128,31 @@ export function SetlistPage() {
       {editing && <SetlistDialog setlist={setlist} onClose={() => setEditing(false)} />}
       {sharing && <ShareDialog setlist={setlist} onClose={() => setSharing(false)} />}
       {dialog}
-      {mine && (
+      {/* Sharing is for gigs still ahead; a played one can be archived instead. */}
+      {mine && !isUpcoming(setlist) && (
+        <HeaderActions>
+          <button
+            type="button"
+            onClick={() =>
+              archive.mutate(
+                { id: setlist.id, archived: !setlist.archived_at },
+                { onSuccess: (saved) => saved.archived_at && navigate("/", { replace: true }) },
+              )
+            }
+            disabled={archive.isPending}
+            className="flex min-h-11 items-center gap-2 rounded-full px-3.5 font-semibold text-stone-700 hover:bg-stone-100 active:bg-stone-200 disabled:opacity-50 dark:text-stone-200 dark:hover:bg-stone-800"
+            title={setlist.archived_at ? "Move back to Past" : "Move to Archived"}
+          >
+            {setlist.archived_at ? (
+              <ArchiveRestore className="size-5 text-stone-500" aria-hidden />
+            ) : (
+              <Archive className="size-5 text-stone-500" aria-hidden />
+            )}
+            {setlist.archived_at ? "Unarchive" : "Archive"}
+          </button>
+        </HeaderActions>
+      )}
+      {mine && isUpcoming(setlist) && (
         <HeaderActions>
           <button
             type="button"

@@ -182,12 +182,12 @@ describe("sharing a setlist", () => {
     await as(A, "insert into public.songs (id, title) values ($1, 'Private')", [PRIVATE]);
     await as(
       A,
-      "insert into public.setlists (id, name, gig_date) values ($1, 'Gig', '2026-11-01')",
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Gig', '2099-11-01')",
       [GIG],
     );
     await as(
       A,
-      "insert into public.setlists (id, name, gig_date) values ($1, 'Other', '2026-11-02')",
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Other', '2099-11-02')",
       [OTHER],
     );
     await as(
@@ -339,7 +339,7 @@ describe("invite-only sign-up", () => {
   beforeAll(async () => {
     await as(
       A,
-      "insert into public.setlists (id, name, gig_date) values ($1, 'Invites', '2026-12-01')",
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Invites', '2099-12-01')",
       [GIG],
     );
     await as(
@@ -406,7 +406,7 @@ describe("song audio", () => {
     await as(A, "insert into public.songs (id, title) values ($1, 'With audio')", [SONG]);
     await as(
       A,
-      "insert into public.setlists (id, name, gig_date) values ($1, 'Audio gig', '2026-12-05')",
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Audio gig', '2099-12-05')",
       [GIG],
     );
     await as(
@@ -631,5 +631,60 @@ describe("app admins", () => {
     );
     await expect(as(A, "delete from public.app_admins")).rejects.toThrow(/permission denied/);
     await expect(as(null, "select * from public.app_admins")).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("past setlists", () => {
+  const PLAYED = "bbbbbbbb-0000-0000-0000-000000000001";
+  const rows = async (user: string, sql: string, params: unknown[] = []) =>
+    (await as(user, sql, params)).rows;
+
+  beforeAll(async () => {
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Played', current_date - 7)",
+      [PLAYED],
+    );
+  });
+
+  test("can't be shared once the gig is past", async () => {
+    await expect(
+      as(
+        A,
+        "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+        [PLAYED],
+      ),
+    ).rejects.toThrow(/row-level security/);
+  });
+
+  test("yesterday's gig still can, as the database's today may be ahead of the owner's", async () => {
+    await as(A, "update public.setlists set gig_date = current_date - 1 where id = $1", [PLAYED]);
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [PLAYED],
+    );
+    await as(A, "delete from public.setlist_shares where setlist_id = $1", [PLAYED]);
+    await as(A, "update public.setlists set gig_date = current_date - 7 where id = $1", [PLAYED]);
+  });
+
+  test("the owner archives and unarchives; a bandmate can't", async () => {
+    await as(A, "update public.setlists set archived_at = now() where id = $1", [PLAYED]);
+    expect(
+      await rows(
+        A,
+        "select archived_at is not null as archived from public.setlists where id = $1",
+        [PLAYED],
+      ),
+    ).toEqual([{ archived: true }]);
+    await as(B, "update public.setlists set archived_at = null where id = $1", [PLAYED]);
+    expect(
+      await rows(
+        A,
+        "select archived_at is not null as archived from public.setlists where id = $1",
+        [PLAYED],
+      ),
+    ).toEqual([{ archived: true }]);
+    await as(A, "update public.setlists set archived_at = null where id = $1", [PLAYED]);
   });
 });

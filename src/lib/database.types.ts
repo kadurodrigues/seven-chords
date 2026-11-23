@@ -40,6 +40,8 @@ export type SetlistRow = {
   user_id: string;
   name: string;
   gig_date: string;
+  /** Set by the owner to move a played setlist into Archived; null otherwise. */
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -147,7 +149,7 @@ export type Database = {
         | "audio_sync"
         | "audio_stems"
       >;
-      setlists: Table<SetlistRow>;
+      setlists: Table<SetlistRow, "archived_at">;
       setlist_songs: Table<SetlistSongRow>;
       setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
       app_admins: Table<AppAdminRow>;

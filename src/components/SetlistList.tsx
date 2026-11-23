@@ -1,4 +1,4 @@
-import { Plus, UserPlus } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, Plus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -7,6 +7,7 @@ import {
   gigWhen,
   parseGigDate,
   todayIso,
+  useArchiveSetlist,
   useEntries,
   useSetlists,
   type Setlist,
@@ -27,13 +28,17 @@ export function SetlistList() {
   const [creating, setCreating] = useState(false);
   const [sharing, setSharing] = useState<Setlist | null>(null);
 
+  const archive = useArchiveSetlist();
   const today = todayIso();
   const all = setlists.data ?? [];
-  const own = all.filter((s) => s.user_id === me);
+  // Archived ones, yours or a bandmate's, wait in their own section at the bottom.
+  const archived = all.filter((s) => s.archived_at);
+  const current = all.filter((s) => !s.archived_at);
+  const own = current.filter((s) => s.user_id === me);
   const upcoming = own.filter((s) => s.gig_date >= today).reverse();
   const past = own.filter((s) => s.gig_date < today);
   // Bandmates' setlists: upcoming gigs soonest first, then past ones.
-  const others = all.filter((s) => s.user_id !== me);
+  const others = current.filter((s) => s.user_id !== me);
   const sharedWithMe = [
     ...others.filter((s) => s.gig_date >= today).reverse(),
     ...others.filter((s) => s.gig_date < today),
@@ -43,6 +48,8 @@ export function SetlistList() {
   const songCount = (id: string) => entries.data?.filter((e) => e.setlist_id === id).length ?? 0;
   const sharedCount = (id: string) => shares.data?.filter((s) => s.setlist_id === id).length ?? 0;
   const share = { onShare: setSharing, sharedCount };
+  const archiveAction = (label: "Archive" | "Unarchive") => (setlist: Setlist) =>
+    archive.mutate({ id: setlist.id, archived: label === "Archive" });
 
   return (
     <section>
@@ -76,7 +83,37 @@ export function SetlistList() {
             shareFor={shareFor}
           />
           <Group title="Upcoming" setlists={upcoming} songCount={songCount} {...share} />
-          <Group title="Past" setlists={past} songCount={songCount} {...share} />
+          {/* A played gig can't be shared any more; it can be archived instead. */}
+          <Group
+            title="Past"
+            setlists={past}
+            songCount={songCount}
+            action={{ label: "Archive", onClick: archiveAction("Archive") }}
+          />
+          {archived.length > 0 && (
+            <details className="group mb-6">
+              <summary className="mb-1 flex cursor-pointer list-none items-center gap-1 text-sm font-bold text-stone-400">
+                Archived ({archived.length})
+                <ChevronDown
+                  className="size-4 transition-transform group-open:rotate-180"
+                  aria-hidden
+                />
+              </summary>
+              <Group
+                title=""
+                setlists={archived}
+                songCount={songCount}
+                shareFor={(id) =>
+                  archived.find((s) => s.id === id)?.user_id === me ? undefined : shareFor(id)
+                }
+                action={{
+                  label: "Unarchive",
+                  onClick: archiveAction("Unarchive"),
+                  only: (setlist) => setlist.user_id === me,
+                }}
+              />
+            </details>
+          )}
         </>
       )}
     </section>
@@ -90,10 +127,17 @@ function Group({
   shareFor,
   onShare,
   sharedCount,
+  action,
 }: {
   title: string;
   setlists: Setlist[];
   songCount: (id: string) => number;
+  /** A button at the end of each row, e.g. Archive; `only` picks which rows get it. */
+  action?: {
+    label: "Archive" | "Unarchive";
+    onClick: (setlist: Setlist) => void;
+    only?: (setlist: Setlist) => boolean;
+  };
   /** For setlists shared with you: who shared it, and whether it's new. */
   shareFor?: (id: string) => Share | undefined;
   /** For your own setlists: opens the share dialog, with how many have it. */
@@ -103,7 +147,7 @@ function Group({
   if (setlists.length === 0) return null;
   return (
     <section className="mb-6">
-      <h2 className="mb-1 text-sm font-bold text-stone-400">{title}</h2>
+      {title && <h2 className="mb-1 text-sm font-bold text-stone-400">{title}</h2>}
       <ul>
         {setlists.map((setlist) => {
           const count = songCount(setlist.id);
@@ -153,6 +197,21 @@ function Group({
                   name={setlist.name}
                   onClick={() => onShare(setlist)}
                 />
+              )}
+              {action && (action.only?.(setlist) ?? true) && (
+                <button
+                  type="button"
+                  onClick={() => action.onClick(setlist)}
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-800 active:bg-stone-200 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
+                  aria-label={`${action.label} ${setlist.name}`}
+                  title={action.label}
+                >
+                  {action.label === "Archive" ? (
+                    <Archive className="size-5" aria-hidden />
+                  ) : (
+                    <ArchiveRestore className="size-5" aria-hidden />
+                  )}
+                </button>
               )}
             </li>
           );
