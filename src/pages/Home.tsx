@@ -1,8 +1,11 @@
-import { ListMusic, Music, Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { Folder as FolderIcon, ListMusic, MoreHorizontal, Music, Plus, Search } from "lucide-react";
+import { useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { useConfirm } from "@/components/ConfirmDialog";
+import { FolderDialog } from "@/components/FolderDialog";
 import { NextGig } from "@/components/NextGig";
+import { Popover } from "@/components/Popover";
 import { SongActions } from "@/components/SongActions";
 import { SongRow } from "@/components/SongRow";
 import { SetlistList } from "@/components/SetlistList";
@@ -11,6 +14,16 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { useSetlists } from "@/lib/setlists";
 import { useLibrary, useUserId } from "@/hooks/useOwned";
 import { useShares } from "@/lib/shares";
+import {
+  folderCounts,
+  songsInFolder,
+  useCreateFolder,
+  useDeleteFolder,
+  useFolderItems,
+  useFolders,
+  useRenameFolder,
+  type Folder,
+} from "@/lib/folders";
 import { sharedWithMe, useSongShares } from "@/lib/songShares";
 import { groupByArtist, indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
 
@@ -102,12 +115,22 @@ const LETTERS_FROM = 40;
 function SongList() {
   const songs = useLibrary();
   const me = useUserId();
-  const shared = sharedWithMe(useSongs().data, useSongShares().data, me);
+  const readable = useSongs().data;
+  const songShares = useSongShares().data;
+  const shared = sharedWithMe(readable, songShares, me);
   // Kept per device, so coming back from a song keeps the list where it was.
   const [search, setSearch] = useStoredState("songSearch", "");
   const [focused, setFocused] = useState(false);
-  const visible = songs.data?.filter((song) => matchesSearch(song, search)) ?? [];
-  const sharedVisible = shared.filter(({ song }) => matchesSearch(song, search));
+  // A folder chosen above the list: only its songs, yours and shared ones alike.
+  const folders = useFolders().data ?? [];
+  const items = useFolderItems().data ?? [];
+  const [folderId, setFolderId] = useStoredState("songFolder", "");
+  const folder = folders.find((f) => f.id === folderId) ?? null;
+  const listed = folder ? songsInFolder(readable ?? [], items, folder.id) : (songs.data ?? []);
+  const visible = listed.filter((song) => matchesSearch(song, search));
+  const sharedVisible = folder ? [] : shared.filter(({ song }) => matchesSearch(song, search));
+  // Who shared each song shared on its own; songs from a shared setlist have no name.
+  const sharedBy = new Map(songShares?.map((s) => [s.song_id, s.owner_name]));
   // A–Z, with letter headings once the library is long, or under each artist.
   const [order, setOrder] = useStoredState<"title" | "artist">("songOrder", "title");
   const groups =
@@ -145,7 +168,16 @@ function SongList() {
         </Link>
       </div>
 
-      {(songs.data?.length ?? 0) > 1 && (
+      {((songs.data?.length ?? 0) > 0 || folders.length > 0) && (
+        <FolderChips
+          folders={folders}
+          counts={folderCounts(readable ?? [], items)}
+          selected={folder}
+          onSelect={(id) => setFolderId(id)}
+        />
+      )}
+
+      {listed.length > 1 && (
         <div
           role="group"
           aria-label="Order songs"
@@ -202,7 +234,17 @@ function SongList() {
         </section>
       )}
 
-      {songs.isPending ? (
+      {folder ? (
+        listed.length === 0 ? (
+          <p className="py-16 text-center text-stone-500">
+            No songs in {folder.name} yet. Add some from a song's ⋯ → Folders…
+          </p>
+        ) : visible.length === 0 ? (
+          <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
+        ) : (
+          <SongRows groups={groups} me={me} sharedBy={sharedBy} />
+        )
+      ) : songs.isPending ? (
         <p className="py-16 text-center text-stone-500">Loading songs…</p>
       ) : songs.isError && !songs.data ? (
         <p className="py-16 text-center text-red-600">Couldn't load songs: {songs.error.message}</p>
@@ -222,9 +264,154 @@ function SongList() {
           <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
         )
       ) : (
-        <SongRows groups={groups} />
+        <SongRows groups={groups} me={me} sharedBy={sharedBy} />
       )}
     </section>
+  );
+}
+
+/**
+ * The folder chips above the song list: All, each folder with how many songs it
+ * holds, and + for a new one. With a folder chosen, ⋯ renames or deletes it.
+ */
+function FolderChips({
+  folders,
+  counts,
+  selected,
+  onSelect,
+}: {
+  folders: Folder[];
+  counts: Map<string, number>;
+  selected: Folder | null;
+  onSelect: (id: string) => void;
+}) {
+  const create = useCreateFolder();
+  const rename = useRenameFolder();
+  const remove = useDeleteFolder();
+  const { confirm, dialog } = useConfirm();
+  const [naming, setNaming] = useState<"new" | "rename" | null>(null);
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+
+  const deleteFolder = async () => {
+    if (!selected) return;
+    closeMenu();
+    const confirmed = await confirm({
+      title: `Delete the folder “${selected.name}”?`,
+      message: "Only the folder goes; its songs stay in your library.",
+      confirmLabel: "Delete folder",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    onSelect("");
+    remove.mutate(selected.id);
+  };
+
+  const chip = (active: boolean) =>
+    `flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap transition-colors ${
+      active
+        ? "bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900"
+        : "bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-900 dark:text-stone-300 dark:hover:bg-stone-800"
+    }`;
+
+  return (
+    <div className="mb-4 flex items-center gap-1.5">
+      <div
+        role="group"
+        aria-label="Folders"
+        className="-mx-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto px-1 py-0.5"
+      >
+        <button
+          type="button"
+          onClick={() => onSelect("")}
+          aria-pressed={!selected}
+          className={chip(!selected)}
+        >
+          All
+        </button>
+        {folders.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => onSelect(f.id)}
+            aria-pressed={selected?.id === f.id}
+            className={chip(selected?.id === f.id)}
+          >
+            <FolderIcon className="size-4 opacity-70" aria-hidden />
+            {f.name}
+            <span className="font-normal opacity-60 tabular-nums">{counts.get(f.id) ?? 0}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setNaming("new")}
+          className={chip(false)}
+          aria-label="New folder"
+          title="New folder"
+        >
+          <Plus className="size-4" aria-hidden />
+        </button>
+      </div>
+      {selected && (
+        <button
+          type="button"
+          onClick={(e) => {
+            const target = e.currentTarget;
+            setMenu((current) => (current ? null : target));
+          }}
+          aria-haspopup="menu"
+          aria-expanded={Boolean(menu)}
+          aria-label={`More for the folder ${selected.name}`}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800"
+        >
+          <MoreHorizontal className="size-5" aria-hidden />
+        </button>
+      )}
+      {menu && selected && (
+        <Popover
+          anchor={menu}
+          placement="auto"
+          align="end"
+          role="menu"
+          className="w-52 p-1.5"
+          label={`Folder ${selected.name}`}
+          onClose={closeMenu}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              closeMenu();
+              setNaming("rename");
+            }}
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={deleteFolder}
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-red-600 hover:bg-stone-100 dark:text-red-400 dark:hover:bg-stone-800"
+          >
+            Delete folder
+          </button>
+        </Popover>
+      )}
+      {naming && (
+        <FolderDialog
+          folder={naming === "rename" ? (selected ?? undefined) : undefined}
+          folders={folders}
+          onSave={(name) =>
+            naming === "rename" && selected
+              ? rename.mutateAsync({ id: selected.id, name })
+              : create.mutateAsync(name).then((f) => onSelect(f.id))
+          }
+          onClose={() => setNaming(null)}
+        />
+      )}
+      {dialog}
+    </div>
   );
 }
 
@@ -246,7 +433,16 @@ function byLetter(songs: Song[], lettered: boolean): SongGroup[] {
   return [...groups].map(([heading, songs]) => ({ heading, songs }));
 }
 
-function SongRows({ groups }: { groups: SongGroup[] }) {
+function SongRows({
+  groups,
+  me,
+  sharedBy,
+}: {
+  groups: SongGroup[];
+  me: string | undefined;
+  /** Who shared a song with you, by song id; a folder can hold bandmates' songs. */
+  sharedBy: Map<string, string>;
+}) {
   return (
     <div>
       {groups.map(({ heading, count, songs: group }) => (
@@ -265,7 +461,13 @@ function SongRows({ groups }: { groups: SongGroup[] }) {
                 <SongRow
                   song={song}
                   to={`/songs/${song.id}`}
-                  trailing={<SongActions song={song} place="list" />}
+                  // A bandmate's song, in one of your folders.
+                  note={
+                    song.user_id !== me
+                      ? `From ${sharedBy.get(song.id) || "a bandmate"}`
+                      : undefined
+                  }
+                  trailing={<SongActions song={song} place="list" canEdit={song.user_id === me} />}
                 />
               </li>
             ))}

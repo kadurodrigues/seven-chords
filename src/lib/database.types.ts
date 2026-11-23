@@ -91,6 +91,22 @@ export type SongShareRow = {
   seen_at: string | null;
 };
 
+/** One of a person's own folders for organizing songs; private to them. */
+export type SongFolderRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  created_at: string;
+};
+
+/** A song in a folder. A song can be in any number of folders. */
+export type SongFolderItemRow = {
+  folder_id: string;
+  song_id: string;
+  user_id: string;
+  created_at: string;
+};
+
 /** A bandmate's own key and capo for a song shared with them. */
 export type SongSettingsRow = {
   user_id: string;
@@ -155,6 +171,8 @@ export type Database = {
       setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
       app_admins: Table<AppAdminRow>;
       song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at">;
+      song_folders: Table<SongFolderRow, "user_id">;
+      song_folder_items: Table<SongFolderItemRow, "user_id">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
       stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;
     };

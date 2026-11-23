@@ -766,3 +766,83 @@ describe("singer per setlist entry", () => {
     ).rejects.toThrow(/check constraint/);
   });
 });
+
+describe("song folders", () => {
+  const MINE = "eeeeeeee-0000-0000-0000-000000000001";
+  const SHARED = "eeeeeeee-0000-0000-0000-000000000002";
+  const PRIVATE = "eeeeeeee-0000-0000-0000-000000000003";
+  const FOLDER = "eeeeeeee-0000-0000-0000-000000000010";
+  const rows = async (user: string, sql: string, params: unknown[] = []) =>
+    (await as(user, sql, params)).rows;
+  const add = (user: string, folder: string, song: string) =>
+    as(user, "insert into public.song_folder_items (folder_id, song_id) values ($1, $2)", [
+      folder,
+      song,
+    ]);
+
+  beforeAll(async () => {
+    await as(B, "insert into public.songs (id, title) values ($1, 'Mine')", [MINE]);
+    await as(A, "insert into public.songs (id, title) values ($1, 'Shared with B')", [SHARED]);
+    await as(A, "insert into public.songs (id, title) values ($1, 'Not shared')", [PRIVATE]);
+    await as(A, "insert into public.song_shares (song_id, email) values ($1, 'band@example.com')", [
+      SHARED,
+    ]);
+    await as(B, "insert into public.song_folders (id, name) values ($1, 'Worship')", [FOLDER]);
+  });
+
+  test("a folder name is one per person, whatever the capitals", async () => {
+    await expect(
+      as(B, "insert into public.song_folders (name) values (' worship ')"),
+    ).rejects.toThrow(/duplicate key/);
+    // Someone else can have their own "Worship".
+    await as(A, "insert into public.song_folders (name) values ('Worship')");
+    await expect(as(B, "insert into public.song_folders (name) values ('  ')")).rejects.toThrow(
+      /check constraint/,
+    );
+  });
+
+  test("holds your own songs and ones shared with you, not others", async () => {
+    await add(B, FOLDER, MINE);
+    await add(B, FOLDER, SHARED);
+    await expect(add(B, FOLDER, PRIVATE)).rejects.toThrow(/row-level security/);
+    expect(await rows(B, "select song_id from public.song_folder_items order by song_id")).toEqual([
+      { song_id: MINE },
+      { song_id: SHARED },
+    ]);
+  });
+
+  test("private: no one else sees or changes your folders", async () => {
+    expect(await rows(A, "select name from public.song_folders")).toEqual([{ name: "Worship" }]);
+    expect(await rows(A, "select * from public.song_folder_items")).toEqual([]);
+    expect(await rows(C, "select * from public.song_folders")).toEqual([]);
+    await as(A, "update public.song_folders set name = 'hacked' where id = $1", [FOLDER]);
+    await as(A, "delete from public.song_folder_items where folder_id = $1", [FOLDER]);
+    expect(await rows(B, "select name from public.song_folders")).toEqual([{ name: "Worship" }]);
+    expect(await rows(B, "select count(*)::int as n from public.song_folder_items")).toEqual([
+      { n: 2 },
+    ]);
+    // Nor put songs in someone else's folder.
+    await expect(add(A, FOLDER, PRIVATE)).rejects.toThrow(/row-level security/);
+  });
+
+  test("deleting a folder keeps its songs; deleting a song leaves the folder", async () => {
+    await as(B, "delete from public.songs where id = $1", [MINE]);
+    expect(await rows(B, "select song_id from public.song_folder_items")).toEqual([
+      { song_id: SHARED },
+    ]);
+    await as(B, "delete from public.song_folders where id = $1", [FOLDER]);
+    expect(await rows(B, "select * from public.song_folder_items")).toEqual([]);
+    expect(await rows(A, "select title from public.songs where id = $1", [SHARED])).toEqual([
+      { title: "Shared with B" },
+    ]);
+  });
+
+  test("signed-out visitors get nothing", async () => {
+    await expect(as(null, "select * from public.song_folders")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(null, "select * from public.song_folder_items")).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+});
