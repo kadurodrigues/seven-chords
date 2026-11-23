@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import type { Setlist } from "@/lib/setlists";
 import { looksLikeEmail, normalizeEmail, useInvite, useRemoveShare, useShares } from "@/lib/shares";
-import { useInviteToSong, useRemoveSongShare, useSongShares } from "@/lib/songShares";
+import { useInviteToSong, useSongShares } from "@/lib/songShares";
 import type { Song } from "@/lib/songs";
 
 import { useAuth } from "./AuthProvider";
@@ -31,21 +31,23 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
   );
 }
 
-/** Who a single song is shared with, outside any setlist. */
+/**
+ * Shares a single song, outside any setlist. Send only: once shared, it stays
+ * shared, so there's no list of who has it and no taking it back.
+ */
 export function SongShareDialog({ song, onClose }: { song: Song; onClose: () => void }) {
   const shares = useSongShares();
   const invite = useInviteToSong();
-  const remove = useRemoveSongShare();
   return (
     <SharePeople
       name={song.title}
       noun="song"
-      intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it."
+      intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it. Once shared, it stays shared."
+      // Only to say "already has this song", never shown.
       people={shares.data?.filter((s) => s.song_id === song.id) ?? []}
       invite={(email, ownerName) => invite.mutateAsync({ songId: song.id, email, ownerName })}
       inviting={invite.isPending}
-      remove={(share) => remove.mutate({ share, leaving: false })}
-      error={invite.error?.message ?? remove.error?.message}
+      error={invite.error?.message}
       onClose={onClose}
     />
   );
@@ -74,7 +76,8 @@ function SharePeople<P extends Person>({
   people: P[];
   invite: (email: string, ownerName: string) => Promise<unknown>;
   inviting: boolean;
-  remove: (person: P) => void;
+  /** Lists who has it, each with Remove. Left out, the dialog only sends. */
+  remove?: (person: P) => void;
   error?: string;
   onClose: () => void;
 }) {
@@ -113,7 +116,7 @@ function SharePeople<P extends Person>({
     });
     if (!confirmed) return;
     setSharedWith(null);
-    remove(share);
+    remove?.(share);
   };
 
   // Escape closes the confirmation first, when it's open.
@@ -194,7 +197,7 @@ function SharePeople<P extends Person>({
           )
         )}
 
-        {people.length > 0 && (
+        {remove && people.length > 0 && (
           <section className="mt-5">
             <h3 className="text-sm font-semibold text-stone-500 dark:text-stone-400">
               Shared with

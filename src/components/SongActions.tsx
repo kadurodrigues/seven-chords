@@ -72,9 +72,6 @@ export function SongActions({
   const sharedToMe = canEdit
     ? undefined
     : songShares.data?.find((s) => s.song_id === song.id && s.owner_id !== me);
-  const sharedCount = canEdit
-    ? (songShares.data?.filter((s) => s.song_id === song.id).length ?? 0)
-    : 0;
 
   const leaveShare = async () => {
     if (!sharedToMe) return;
@@ -229,7 +226,7 @@ export function SongActions({
                     setSharing(true);
                   }}
                 >
-                  {sharedCount > 0 ? `Share… (${sharedCount})` : "Share…"}
+                  Share…
                 </Item>
               )}
               {sharedToMe && (
