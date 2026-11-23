@@ -688,3 +688,36 @@ describe("past setlists", () => {
     await as(A, "update public.setlists set archived_at = null where id = $1", [PLAYED]);
   });
 });
+
+describe("setlist notes", () => {
+  const NOTED = "cccccccc-0000-0000-0000-000000000001";
+
+  beforeAll(async () => {
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date, notes) values ($1, 'Noted', '2099-01-01', 'Soundcheck 6pm')",
+      [NOTED],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [NOTED],
+    );
+  });
+
+  test("a bandmate reads the notes but can't change them", async () => {
+    expect((await as(B, "select notes from public.setlists where id = $1", [NOTED])).rows).toEqual([
+      { notes: "Soundcheck 6pm" },
+    ]);
+    await as(B, "update public.setlists set notes = 'hacked' where id = $1", [NOTED]);
+    expect((await as(A, "select notes from public.setlists where id = $1", [NOTED])).rows).toEqual([
+      { notes: "Soundcheck 6pm" },
+    ]);
+  });
+
+  test("notes have a length limit", async () => {
+    await expect(
+      as(A, "update public.setlists set notes = repeat('x', 2001) where id = $1", [NOTED]),
+    ).rejects.toThrow(/check constraint/);
+  });
+});

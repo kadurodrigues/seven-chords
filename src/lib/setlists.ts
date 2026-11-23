@@ -8,7 +8,7 @@ import { supabase } from "./supabase";
 
 export type Setlist = SetlistRow;
 export type SetlistEntry = SetlistSongRow;
-export type SetlistFields = Pick<Setlist, "name" | "gig_date">;
+export type SetlistFields = Pick<Setlist, "name" | "gig_date" | "notes">;
 
 export const setlistsKey = ["setlists"] as const;
 export const entriesKey = ["setlist_songs"] as const;
