@@ -14,15 +14,24 @@ import {
   Highlighter,
   MonitorPlay,
   Mic,
+  Folder as FolderIcon,
+  FolderPlus,
   UserMinus,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useOwnSetlists, useUserId } from "@/hooks/useOwned";
 import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/lib/setlists";
+import {
+  folderNameProblem,
+  useCreateFolder,
+  useFolderItems,
+  useFolders,
+  useToggleFolderSong,
+} from "@/lib/folders";
 import { useRemoveSongShare, useSongShares } from "@/lib/songShares";
 import { useDeleteSong, type Song } from "@/lib/songs";
 
@@ -66,7 +75,7 @@ export function SongActions({
   const remove = useDeleteSong();
   const { confirm, dialog } = useConfirm();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [view, setView] = useState<"actions" | "setlists">("actions");
+  const [view, setView] = useState<"actions" | "setlists" | "folders">("actions");
   const [sharing, setSharing] = useState(false);
   const close = useCallback(() => setAnchor(null), []);
   const me = useUserId();
@@ -207,9 +216,13 @@ export function SongActions({
                       {controls.youtube.disabled ? "YouTube (needs internet)" : "YouTube"}
                     </Switch>
                   )}
-                  {canEdit && <Divider />}
+                  <Divider />
                 </>
               )}
+              {/* Your own folders, for any song you can see, yours or shared. */}
+              <Item icon={FolderIcon} onClick={() => setView("folders")}>
+                Folders…
+              </Item>
               {!canEdit ? null : place === "song" ? (
                 <Item
                   icon={Pencil}
@@ -274,8 +287,10 @@ export function SongActions({
                 </>
               )}
             </>
-          ) : (
+          ) : view === "setlists" ? (
             <SetlistChoices song={song} onBack={() => setView("actions")} onDone={close} />
+          ) : (
+            <FolderChoices song={song} onBack={() => setView("actions")} />
           )}
         </Popover>
       )}
@@ -288,6 +303,107 @@ export function SongActions({
       )}
       {dialog}
     </>
+  );
+}
+
+/**
+ * The menu's second step for folders: tick the folders the song is in (it can be in
+ * several), or make a new one, which the song goes straight into.
+ */
+function FolderChoices({ song, onBack }: { song: Song; onBack: () => void }) {
+  const folders = useFolders();
+  const items = useFolderItems();
+  const toggle = useToggleFolderSong();
+  const create = useCreateFolder();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const all = folders.data ?? [];
+  const holds = (folderId: string) =>
+    items.data?.some((i) => i.folder_id === folderId && i.song_id === song.id) ?? false;
+
+  const createFolder = async (event: FormEvent) => {
+    event.preventDefault();
+    const why = folderNameProblem(name, all);
+    if (why) return setProblem(why);
+    const folder = await create.mutateAsync(name).catch((e: unknown) => {
+      setProblem(e instanceof Error ? e.message : "Couldn't make the folder.");
+      return null;
+    });
+    if (!folder) return;
+    toggle.mutate({ folderId: folder.id, songId: song.id, inFolder: true });
+    setName("");
+    setNaming(false);
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-sm font-semibold text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
+      >
+        <ChevronLeft className="size-4" aria-hidden /> Folders
+      </button>
+      <div className="max-h-72 overflow-y-auto">
+        {all.length === 0 && !naming && (
+          <p className="px-3 py-2 text-sm text-stone-500 dark:text-stone-400">
+            No folders yet. Make one to group songs, e.g. “Worship” or “Rock covers”.
+          </p>
+        )}
+        {all.map((folder) => {
+          const inIt = holds(folder.id);
+          return (
+            <button
+              key={folder.id}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={inIt}
+              onClick={() =>
+                toggle.mutate({ folderId: folder.id, songId: song.id, inFolder: !inIt })
+              }
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+            >
+              <FolderIcon className="size-4 text-stone-500" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+              {inIt && <Check className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />}
+            </button>
+          );
+        })}
+      </div>
+      {naming ? (
+        <form onSubmit={createFolder} className="mt-1 flex gap-1.5 px-1 pb-1">
+          <input
+            className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-transparent px-2.5 py-1.5 outline-none focus:border-amber-500 dark:border-stone-700"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setProblem(null);
+            }}
+            placeholder="Folder name"
+            maxLength={60}
+            aria-label="New folder name"
+            autoFocus
+          />
+          <button
+            type="submit"
+            disabled={create.isPending}
+            className="rounded-lg bg-amber-500 px-3 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-50"
+          >
+            Add
+          </button>
+        </form>
+      ) : (
+        <Item icon={FolderPlus} onClick={() => setNaming(true)}>
+          New folder…
+        </Item>
+      )}
+      {(problem || toggle.error) && (
+        <p className="px-2 py-1 text-sm text-red-600 dark:text-red-400">
+          {problem ?? toggle.error?.message}
+        </p>
+      )}
+    </div>
   );
 }
 
