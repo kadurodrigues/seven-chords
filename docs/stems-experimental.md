@@ -96,6 +96,8 @@ Floating mixer for Demucs stems, split automatically on Replicate (below). Manua
 
 ## Auto-separation (Replicate) — built, needs one-time setup
 
+**Admins only** (2026-11-23): only users in `public.app_admins` can start a split, to keep Replicate costs down. `stems-start` checks it with the service role (403 otherwise); the editor shows "Split into parts" to admins only, and others see "Parts ready" when a song has parts. Admins are added by hand in the SQL editor (`insert into public.app_admins (user_id) values ('<user id>')`); the Mixer itself stays open to everyone.
+
 Decision (2026-11-20): **Replicate**, triggered by a button (never automatically), **20 separations per user per 24 h**, server code in **Supabase Edge Functions**. AWS (Lambda/SageMaker) and Modal were considered; Replicate is the least to run and maintain, and only `stems-start` is Replicate-specific if we ever switch.
 
 ### How it works

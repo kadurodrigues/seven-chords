@@ -613,3 +613,23 @@ describe("sharing a single song", () => {
     await expect(as(null, "select * from public.song_shares")).rejects.toThrow(/permission denied/);
   });
 });
+
+describe("app admins", () => {
+  beforeAll(async () => {
+    // Added by hand in the SQL editor, as the table owner.
+    await db.query("insert into public.app_admins (user_id) values ($1)", [A]);
+  });
+
+  test("each user sees only whether they themselves are an admin", async () => {
+    expect((await as(A, "select user_id from public.app_admins")).rows).toEqual([{ user_id: A }]);
+    expect((await as(B, "select user_id from public.app_admins")).rows).toEqual([]);
+  });
+
+  test("no one makes themselves, or anyone else, an admin from the app", async () => {
+    await expect(as(B, "insert into public.app_admins (user_id) values ($1)", [B])).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(A, "delete from public.app_admins")).rejects.toThrow(/permission denied/);
+    await expect(as(null, "select * from public.app_admins")).rejects.toThrow(/permission denied/);
+  });
+});

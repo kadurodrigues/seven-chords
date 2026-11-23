@@ -67,6 +67,12 @@ export type SetlistShareRow = {
   seen_at: string | null;
 };
 
+/** One of the app's admins (added by hand); see the app_admins migration. */
+export type AppAdminRow = {
+  user_id: string;
+  created_at: string;
+};
+
 /** A bandmate invited to a single song, by the email they sign in with. */
 export type SongShareRow = {
   id: string;
@@ -144,6 +150,7 @@ export type Database = {
       setlists: Table<SetlistRow>;
       setlist_songs: Table<SetlistSongRow>;
       setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
+      app_admins: Table<AppAdminRow>;
       song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
       stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;

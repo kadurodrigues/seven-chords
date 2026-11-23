@@ -1,5 +1,6 @@
 // Called by the app (supabase.functions.invoke("stems-start")) for the signed-in
-// owner of a song:
+// owner of a song. Starting a split costs money, so only the app's admins
+// (public.app_admins) can start one; checking on a job is open to its owner:
 //   { songId, action: "start" }  sends the song's recording to Replicate
 //   { songId, action: "check" }  asks Replicate directly about a job that's gone
 //                                quiet, in case its webhook never arrived
@@ -44,7 +45,7 @@ Deno.serve(async (request) => {
   const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const { data: auth } = await db.auth.getUser(token);
   const user = auth?.user;
-  if (!user) return reply(401, { error: "Sign in again to separate stems." });
+  if (!user) return reply(401, { error: "Sign in again to split into parts." });
 
   let songId = "";
   let action = "";
@@ -64,7 +65,20 @@ Deno.serve(async (request) => {
     .eq("id", songId)
     .maybeSingle();
   if (!song || song.user_id !== user.id)
-    return reply(404, { error: "Only the song's owner can separate its stems." });
+    return reply(404, { error: "Only the song's owner can split it into parts." });
+
+  if (action === "start") {
+    const { data: admin, error: adminError } = await db
+      .from("app_admins")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (adminError) {
+      console.error("Couldn't check admins", adminError);
+      return reply(500, { error: "Couldn't check who can split. Try again." });
+    }
+    if (!admin) return reply(403, { error: "Splitting into parts is for the app's admin only." });
+  }
 
   return action === "start"
     ? await start(db, user.id, song.id, song.audio_path)
@@ -160,7 +174,7 @@ async function check(db: ReturnType<typeof adminClient>, songId: string) {
   const active = job.status === "queued" || job.status === "running" || job.status === "saving";
   if (active && quietFor > STALE_AFTER_MS) {
     if (job.status === "saving" && quietFor > 3 * STALE_AFTER_MS) {
-      await markError(db, job.id, "Saving the stems didn't finish. Try again.");
+      await markError(db, job.id, "Saving the parts didn't finish. Try again.");
     } else if (!job.replicate_id && job.status === "queued") {
       await markError(db, job.id, "The separation never started. Try again.");
     } else if (job.replicate_id && job.status !== "saving") {

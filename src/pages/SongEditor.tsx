@@ -41,7 +41,8 @@ import { INTROS, introFor } from "@/lib/intro";
 import { ordinalFret } from "@/lib/frets";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
-import { AUDIO_STEM_IDS, readAudioStems } from "@/lib/stems";
+import { useIsAdmin } from "@/lib/admins";
+import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
 import {
@@ -89,6 +90,7 @@ function SongForm({ song }: { song?: Song }) {
   const setlist = song ? undefined : setlists.data?.find((s) => s.id === params.get("setlist"));
   const remove = useDeleteSong();
   const setAudio = useSetSongAudio();
+  const isAdmin = useIsAdmin();
   // A recording that couldn't be uploaded when the song was first saved.
   const { state } = useLocation() as { state: { audioError?: string } | null };
   /** A recording to attach on save (a File), to take off (null), or no change (undefined). */
@@ -409,14 +411,17 @@ function SongForm({ song }: { song?: Song }) {
           />
         </div>
 
-        {(audio instanceof File || (song?.audio_path && audio !== null)) && (
-          <MixerFields
-            song={song}
-            pendingAudio={audio instanceof File ? audio : null}
-            // Split attached the chosen recording itself: Save has nothing left to upload.
-            onAudioAttached={() => setAudioChange(undefined)}
-          />
-        )}
+        {/* Splitting costs money, so only admins get the button; anyone sees parts a song has. */}
+        {!isAdmin
+          ? song && hasAudioStems(readAudioStems(song.audio_stems)) && <MixerReady song={song} />
+          : (audio instanceof File || (song?.audio_path && audio !== null)) && (
+              <MixerFields
+                song={song}
+                pendingAudio={audio instanceof File ? audio : null}
+                // Split attached the chosen recording itself: Save has nothing left to upload.
+                onAudioAttached={() => setAudioChange(undefined)}
+              />
+            )}
       </div>
 
       <section className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-stone-200 dark:border-stone-800">
@@ -697,6 +702,26 @@ function AudioField({
           {problem || error}
         </p>
       )}
+    </div>
+  );
+}
+
+/** For non-admins: the song has parts, so its Mixer works; splitting isn't offered. */
+function MixerReady({ song }: { song: Song }) {
+  const outdated = stemsOutdated(song, useStemJob(song.id).data);
+  return (
+    <div className="mt-4 flex items-start gap-3 rounded-3xl border border-stone-300 p-4 dark:border-stone-700">
+      <SlidersHorizontal className="mt-0.5 size-5 shrink-0 text-stone-500" aria-hidden />
+      <div className="min-w-0">
+        <p className="font-semibold text-stone-800 dark:text-stone-100">Mixer</p>
+        <p
+          className={`mt-0.5 text-sm ${outdated ? "text-amber-700 dark:text-amber-400" : "text-stone-500"}`}
+        >
+          {outdated
+            ? "These parts are from an older recording, so they may not match it."
+            : "Parts ready: open the song, then ⋯ → Mixer."}
+        </p>
+      </div>
     </div>
   );
 }
