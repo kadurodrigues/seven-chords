@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { SetlistDialog } from "@/components/SetlistDialog";
 import { SongPicker } from "@/components/SongPicker";
@@ -59,6 +59,9 @@ export function SetlistPage() {
   const markSeen = useMarkShareSeen();
   const leave = useRemoveShare();
   const archive = useArchiveSetlist();
+  // Invites that failed while creating the setlist (SetlistDialog).
+  const shareProblems =
+    (useLocation().state as { shareProblems?: string[] } | null)?.shareProblems ?? [];
   const { playable } = usePlaySettings();
   const { confirm, dialog } = useConfirm();
 
@@ -213,6 +216,17 @@ export function SetlistPage() {
         </p>
         {!mine && (
           <p className="mt-3 text-stone-500 dark:text-stone-400">Shared by {owner}, view only</p>
+        )}
+        {setlist.notes && (
+          <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 whitespace-pre-wrap text-stone-700 dark:bg-amber-500/10 dark:text-stone-200">
+            {setlist.notes}
+          </p>
+        )}
+        {shareProblems.length > 0 && (
+          <p className="mt-3 text-red-600 dark:text-red-400" role="alert">
+            The setlist is saved, but it couldn't be shared with everyone: {shareProblems.join(" ")}{" "}
+            Try again with Share.
+          </p>
         )}
       </header>
 

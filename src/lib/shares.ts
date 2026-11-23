@@ -33,6 +33,23 @@ export function looksLikeEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+/**
+ * Emails typed into one box, separated by commas, semicolons, spaces or new lines:
+ * normalized, without repeats, and split into ones that look like emails and ones
+ * that don't.
+ */
+export function parseEmails(text: string): { valid: string[]; invalid: string[] } {
+  const all = [
+    ...new Set(
+      text
+        .split(/[\s,;]+/)
+        .map(normalizeEmail)
+        .filter(Boolean),
+    ),
+  ];
+  return { valid: all.filter(looksLikeEmail), invalid: all.filter((e) => !looksLikeEmail(e)) };
+}
+
 export function useInvite() {
   const queryClient = useQueryClient();
   return useMutation({
