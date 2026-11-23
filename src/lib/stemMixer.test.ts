@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { canSetVolume, StemMixer } from "./stemMixer";
+import { canSetVolume, isAppleMobile, StemMixer } from "./stemMixer";
 
 type Listener = () => void;
 
@@ -346,6 +346,20 @@ describe("StemMixer", () => {
     expect(mixer.isPlaying).toBe(false);
     expect(mixer.currentTime).toBe(0);
     mixer.destroy();
+  });
+
+  it("recognises iPhone and iPad, whose volume a page can't set", () => {
+    const iphoneChrome =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.8127.35 Mobile/15E148 Safari/604.1";
+    const macSafari =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+    const android =
+      "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    expect(isAppleMobile(iphoneChrome, "iPhone", 5)).toBe(true);
+    // iPadOS asks for desktop sites, so it looks like a Mac apart from its touch screen.
+    expect(isAppleMobile(macSafari, "MacIntel", 5)).toBe(true);
+    expect(isAppleMobile(macSafari, "MacIntel", 0)).toBe(false);
+    expect(isAppleMobile(android, "Linux armv8l", 5)).toBe(false);
   });
 
   it("rejects an empty stem set", async () => {

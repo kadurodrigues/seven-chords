@@ -14,8 +14,8 @@ import { AUDIO_STEM_IDS, type AudioStemId } from "./stems";
 // themselves, while iPhone's reports of each one's time can't be trusted: some
 // lag what's heard by a third of a second, others stay at 0. Correcting by them
 // (speed nudges, re-seeking every few seconds) put in-step parts out of step and
-// was heard as a stutter every few seconds. Drift is still measured, for the
-// ?debug=mixer line only.
+// was heard as a stutter every few seconds. Drift is still measured (syncStats),
+// for diagnosing only.
 
 /** After play or a seek, how long (ms) before drift readings are taken. */
 export const SETTLE_MS = 1500;
@@ -26,7 +26,7 @@ const HAVE_FUTURE_DATA = 3;
 /** Longest wait (ms) for every stem to be ready before an aligned start goes anyway. */
 const ALIGN_TIMEOUT_MS = 4000;
 
-/** Counters for the Mixer's ?debug=mixer line. */
+/** How syncing is going on this device, for diagnosing (see the notes at the top). */
 export interface SyncStats {
   /** Aligned restarts asked for (Reset mix, a stalled stem). */
   regroups: number;
@@ -320,7 +320,7 @@ export class StemMixer implements TimedPlayer {
   /**
    * Call regularly (every ~100 ms) while playing: restarts a stem that stopped on
    * its own, ends the song when the stems report no time (see currentTime), and
-   * measures drift for the ?debug=mixer line. Never corrects the stems: see the
+   * measures drift (syncStats). Never corrects the stems: see the
    * notes at the top.
    */
   tick(now = performance.now()) {
@@ -403,7 +403,7 @@ export class StemMixer implements TimedPlayer {
     this.applyGains();
   }
 
-  /** How syncing is going, for the Mixer's diagnostics line. */
+  /** How syncing is going, for diagnosing (nothing acts on it). */
   get syncStats(): SyncStats {
     return { ...this.stats, drift: [...this.stats.drift] };
   }
@@ -651,18 +651,29 @@ let volumeSettable: boolean | undefined;
 /**
  * Whether this browser lets a page set an <audio>'s volume. iOS doesn't (it's the
  * hardware buttons'), so there the Mixer offers mute and solo, but no faders.
+ * Every browser on iPhone and iPad is WebKit, which can read back a volume it set
+ * while ignoring it, so iOS is recognised by name rather than by trying.
  */
 export function canSetVolume(): boolean {
   if (volumeSettable === undefined) {
     try {
       const probe = new Audio();
       probe.volume = 0.5;
-      volumeSettable = Math.abs(probe.volume - 0.5) < 0.01;
+      volumeSettable = !isAppleMobile() && Math.abs(probe.volume - 0.5) < 0.01;
     } catch {
-      volumeSettable = true;
+      volumeSettable = !isAppleMobile();
     }
   }
   return volumeSettable;
+}
+
+/** An iPhone, iPod or iPad, including iPads that report themselves as a Mac. */
+export function isAppleMobile(
+  userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent,
+  platform = typeof navigator === "undefined" ? "" : navigator.platform,
+  touchPoints = typeof navigator === "undefined" ? 0 : navigator.maxTouchPoints || 0,
+): boolean {
+  return /iPhone|iPad|iPod/.test(userAgent) || (platform === "MacIntel" && touchPoints > 1);
 }
 
 function clamp01(value: number): number {
