@@ -152,6 +152,22 @@ export function useRemoveFromSetlist() {
   });
 }
 
+/** Sets who sings a song at this gig (empty to clear). Owner only. */
+export function useSetEntrySinger() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ entryId, singer }: { entryId: string; singer: string }) => {
+      const { error } = await supabase.from("setlist_songs").update({ singer }).eq("id", entryId);
+      if (error) throw error;
+    },
+    onMutate: ({ entryId, singer }) =>
+      setEntries(queryClient, (entries) =>
+        entries.map((e) => (e.id === entryId ? { ...e, singer } : e)),
+      ),
+    onError: () => queryClient.invalidateQueries({ queryKey: entriesKey }),
+  });
+}
+
 /**
  * Moves an entry one place up or down. It gets a position between its new
  * neighbours, so only its own row is written.

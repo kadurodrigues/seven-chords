@@ -4,7 +4,6 @@ import {
   Eye,
   FileUp,
   LoaderCircle,
-  Mic,
   Minus,
   MonitorPlay,
   Pencil,
@@ -63,7 +62,6 @@ const EMPTY: SongFields = {
   youtube_url: "",
   intro: "",
   audio_transpose: 0,
-  singer: "",
 };
 
 /** /songs/new and /songs/:id/edit. */
@@ -110,8 +108,6 @@ function SongForm({ song }: { song?: Song }) {
         intro: song.intro ?? "",
         // Missing until the audio_transpose migration has run.
         audio_transpose: song.audio_transpose ?? 0,
-        // Missing until the singer migration has run.
-        singer: song.singer ?? "",
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
@@ -206,7 +202,7 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, intro, audio_transpose, singer, ...rest } = fields;
+    const { youtube_url, intro, audio_transpose, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -224,7 +220,6 @@ function SongForm({ song }: { song?: Song }) {
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
           ...((intro || song?.intro) && { intro }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
-          ...((singer.trim() || song?.singer) && { singer: singer.trim() }),
           // Marks syncing the page to the audio move with their lines.
           ...(song?.audio_sync?.length &&
             fields.content !== song.content && {
@@ -392,7 +387,6 @@ function SongForm({ song }: { song?: Song }) {
           )}
 
           <IntroField value={fields.intro} onChange={(value) => set("intro", value)} />
-          <SingerField value={fields.singer} onChange={(value) => set("singer", value)} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-start gap-3">
@@ -875,23 +869,6 @@ function MixerFields({
       </div>
       {dialog}
     </div>
-  );
-}
-
-/** Who leads the singing; optional. */
-function SingerField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
-      <Mic className="size-5 shrink-0 text-stone-500" aria-hidden />
-      <span className="sr-only">Lead singer</span>
-      <input
-        className="w-36 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Singer (optional)"
-        maxLength={100}
-      />
-    </label>
   );
 }
 

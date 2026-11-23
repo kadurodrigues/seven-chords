@@ -83,6 +83,7 @@ export function SetlistPlay() {
       <SongView
         key={entry.id}
         song={playable(song)}
+        singer={entry.singer}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
         // Only the owner marks where the audio is on the page; bandmates follow along.

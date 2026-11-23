@@ -13,6 +13,7 @@ import {
   Grid2x2,
   Highlighter,
   MonitorPlay,
+  Mic,
   UserMinus,
   UserPlus,
   type LucideIcon,
@@ -41,6 +42,7 @@ export function SongActions({
   place,
   afterDelete,
   onRemoveFromSetlist,
+  onSetSinger,
   returnTo,
   controls,
   canEdit = true,
@@ -51,6 +53,8 @@ export function SongActions({
   afterDelete?: string;
   /** Given in a setlist: adds "Remove from setlist", which leaves the song in the library. */
   onRemoveFromSetlist?: () => void;
+  /** Given in a setlist: adds "Singer…", to set who sings it at this gig. */
+  onSetSinger?: () => void;
   /** Where the editor goes back to, when not the song's own screen. */
   returnTo?: string;
   /** On a song's screen: the view's switches, from SongView. */
@@ -236,6 +240,17 @@ export function SongActions({
                     Remove from my songs
                   </Item>
                 </>
+              )}
+              {place === "list" && onSetSinger && (
+                <Item
+                  icon={Mic}
+                  onClick={() => {
+                    close();
+                    onSetSinger();
+                  }}
+                >
+                  Singer…
+                </Item>
               )}
               {place === "list" && onRemoveFromSetlist && (
                 <Item

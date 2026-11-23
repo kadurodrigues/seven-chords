@@ -18,8 +18,6 @@ export type SongRow = {
   youtube_url: string;
   /** The instrument that starts the song alone (see lib/intro); empty for the whole band. */
   intro: string;
-  /** Who leads the singing; empty when not set. */
-  singer: string;
   /** The recording in the "song-audio" storage bucket; empty when there's none. */
   audio_path: string;
   /** Half steps from the recorded key that the audio plays in by default. */
@@ -54,6 +52,8 @@ export type SetlistSongRow = {
   song_id: string;
   user_id: string;
   position: number;
+  /** Who leads this song at this gig; empty when not set. Set by the setlist's owner. */
+  singer: string;
   created_at: string;
 };
 
@@ -145,14 +145,13 @@ export type Database = {
         | "content"
         | "youtube_url"
         | "intro"
-        | "singer"
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
         | "audio_stems"
       >;
       setlists: Table<SetlistRow, "archived_at" | "notes">;
-      setlist_songs: Table<SetlistSongRow>;
+      setlist_songs: Table<SetlistSongRow, "singer">;
       setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
       app_admins: Table<AppAdminRow>;
       song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at">;

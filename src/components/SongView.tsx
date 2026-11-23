@@ -60,7 +60,6 @@ interface SongViewProps {
         | "youtube_url"
         | "chart_capo"
         | "intro"
-        | "singer"
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
@@ -79,6 +78,8 @@ interface SongViewProps {
   onPrevious?: () => void;
   /** Saves new marks syncing the page to the audio; only for the song's owner. */
   onSyncSave?: (points: SyncPoint[]) => Promise<unknown>;
+  /** In a setlist: who sings this song at this gig, shown in the header. */
+  singer?: string;
 }
 
 /** Marking lines to sync the page to the audio, until it's saved or cancelled. */
@@ -130,6 +131,7 @@ export function SongView({
   onNext,
   onPrevious,
   onSyncSave,
+  singer,
 }: SongViewProps) {
   const { transpose, capo } = song;
   // Missing until the chart_capo migration has run.
@@ -424,7 +426,7 @@ export function SongView({
       <HeaderTitle
         title={song.title}
         subtitle={song.artist}
-        extra={<SingerBadge singer={song.singer} short />}
+        extra={<SingerBadge singer={singer} short />}
       />
       {/* Where the title used to be: reminders about the song, when there are any. */}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-5 pt-4 pb-5 empty:pb-0">
