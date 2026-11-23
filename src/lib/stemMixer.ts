@@ -8,30 +8,17 @@ import type { TimedPlayer } from "./audioSync";
 import { ShiftedPlayer } from "./shiftedPlayer";
 import { AUDIO_STEM_IDS, type AudioStemId } from "./stems";
 
-// Keeping the stems together. Phones (iOS especially) start each <audio> at a
-// slightly different moment, report currentTime coarsely and with jitter, and
-// rebuffer after every seek, so correcting eagerly does more harm than drift:
-// each seek is a dropout, and reacting to jitter turns into constant stutter.
-// So corrections are calm: wait for the stems to settle, smooth the readings,
-// ease small drift with a slight speed change, and only rarely seek them all.
+// Keeping the stems together. Stems start together (on Play, and after a seek,
+// Reset mix or a stall, with an aligned restart: see align()) and are then left
+// alone: no corrections while playing. Read from local files they stay in step by
+// themselves, while iPhone's reports of each one's time can't be trusted: some
+// lag what's heard by a third of a second, others stay at 0. Correcting by them
+// (speed nudges, re-seeking every few seconds) put in-step parts out of step and
+// was heard as a stutter every few seconds. Drift is still measured, for the
+// ?debug=mixer line only.
 
-/** After play, a seek or a regroup, how long (ms) the stems are left to settle. */
+/** After play or a seek, how long (ms) before drift readings are taken. */
 export const SETTLE_MS = 1500;
-/** Smoothed drift (seconds) past which a stem is eased back with a speed nudge. */
-export const NUDGE_FROM = 0.05;
-/** Smoothed drift (seconds) under which a nudged stem goes back to normal speed. */
-export const NUDGE_UNTIL = 0.015;
-/** The speed nudge: 2% faster or slower, kept in pitch, not audible. */
-export const NUDGE = 0.02;
-/** Least time (ms) between speed changes on one stem. */
-export const RATE_CHANGE_EVERY_MS = 1000;
-/**
- * Smoothed drift (seconds) past which easing would take too long, and every stem
- * is seeked to the same point together (never one at a time: a lone seek comes
- * back late on phones). At most once per REGROUP_EVERY_MS.
- */
-export const REGROUP_AFTER = 0.3;
-export const REGROUP_EVERY_MS = 5000;
 /** How much each new reading moves the smoothed drift (0–1). */
 const SMOOTHING = 0.25;
 /** HTMLMediaElement.HAVE_FUTURE_DATA: enough buffered to keep playing. */
@@ -41,8 +28,8 @@ const ALIGN_TIMEOUT_MS = 4000;
 
 /** Counters for the Mixer's ?debug=mixer line. */
 export interface SyncStats {
+  /** Aligned restarts asked for (Reset mix, a stalled stem). */
   regroups: number;
-  rateChanges: number;
   /** Each stem's smoothed drift from the lead, in ms (the lead is 0). */
   drift: number[];
   settling: boolean;
@@ -85,12 +72,9 @@ export class StemMixer implements TimedPlayer {
   private alignRun = 0;
   /** Every stem silent while an aligned start loads (see align()). */
   private alignMuted = false;
-  private lastRegroup = -Infinity;
   private smoothed: (number | undefined)[] = [];
-  private lastRateChange: number[] = [];
   private stats: SyncStats = {
     regroups: 0,
-    rateChanges: 0,
     drift: [],
     settling: true,
     clock: "stems",
@@ -334,63 +318,46 @@ export class StemMixer implements TimedPlayer {
   }
 
   /**
-   * Keeps the stems on the lead's clock; call regularly (every ~100 ms) while
-   * playing. See the notes at the top: it waits for the stems to settle, smooths
-   * the readings, eases small drift by speed and only rarely seeks them all.
+   * Call regularly (every ~100 ms) while playing: restarts a stem that stopped on
+   * its own, ends the song when the stems report no time (see currentTime), and
+   * measures drift for the ?debug=mixer line. Never corrects the stems: see the
+   * notes at the top.
    */
-  syncDrift(now = performance.now()) {
+  tick(now = performance.now()) {
     if (this.currentSemitones !== 0 || !this.playing || this.aligning) return;
     const stemClock = this.startedAt === null || this.stemClockWorks();
     this.stats.clock = stemClock ? "stems" : "own";
-    // Without the stems' own time there's nothing to line up by, and no "ended"
-    // to count on either: the mixer's clock says when the song is over.
+    // Without the stems' own time there's no "ended" to count on: the mixer's
+    // clock says when the song is over.
     if (!stemClock) {
       if (this.ownClock(now) >= this.duration) this.finish();
       return;
     }
-    if (this.channels.length < 2) return;
-    this.keepElementsRunning();
-    const busy = this.channels.some(
-      (ch) => ch.element.paused || ch.element.seeking || ch.element.readyState < HAVE_FUTURE_DATA,
-    );
-    this.stats.settling = busy || now < this.settleUntil;
-    if (this.stats.settling) return;
-
-    const lead = this.channels[0]!.element.currentTime;
-    const drift = this.channels.map((ch, i) => {
-      const d = ch.element.currentTime - lead;
-      const before = this.smoothed[i];
-      return (this.smoothed[i] = before === undefined ? d : before + (d - before) * SMOOTHING);
-    });
-    this.stats.drift = drift.map((d) => Math.round(d * 1000));
-
-    if (
-      drift.some((d) => Math.abs(d) > REGROUP_AFTER) &&
-      now - this.lastRegroup >= REGROUP_EVERY_MS
-    ) {
-      this.regroup(now);
+    // A stem that stopped on its own (a stall) comes back with all the others, in step.
+    if (this.channels.some((ch) => ch.element.paused && !ch.element.ended)) {
+      this.regroup();
       return;
     }
-    for (let i = 1; i < this.channels.length; i++) {
-      const el = this.channels[i]!.element;
-      const d = drift[i]!;
-      // Ahead (d > 0) plays slower, behind plays faster; between the two
-      // thresholds a stem keeps whatever speed it has, so it doesn't flip-flop.
-      const rate =
-        Math.abs(d) > NUDGE_FROM ? 1 - Math.sign(d) * NUDGE : Math.abs(d) < NUDGE_UNTIL ? 1 : null;
-      if (rate === null || Math.abs(el.playbackRate - rate) < 0.001) continue;
-      if (now - (this.lastRateChange[i] ?? -Infinity) < RATE_CHANGE_EVERY_MS) continue;
-      el.playbackRate = rate;
-      this.lastRateChange[i] = now;
-      this.stats.rateChanges++;
-    }
+    const busy = this.channels.some(
+      (ch) => ch.element.seeking || ch.element.readyState < HAVE_FUTURE_DATA,
+    );
+    this.stats.settling = busy || now < this.settleUntil;
+    if (this.stats.settling || this.channels.length < 2) return;
+
+    const lead = this.channels[0]!.element.currentTime;
+    this.stats.drift = this.channels.map((ch, i) => {
+      const d = ch.element.currentTime - lead;
+      const before = this.smoothed[i];
+      const smoothed = before === undefined ? d : before + (d - before) * SMOOTHING;
+      this.smoothed[i] = smoothed;
+      return Math.round(smoothed * 1000);
+    });
   }
 
   /** Seeks every stem to the lead's position at once, so they rebuffer and restart together. */
-  regroup(now = performance.now()) {
+  regroup() {
     if (this.currentSemitones !== 0 || this.aligning) return;
     const at = this.currentTime;
-    this.lastRegroup = now;
     this.stats.regroups++;
     if (this.playing) void this.align(at);
     else this.seekElements(at);
@@ -461,7 +428,7 @@ export class StemMixer implements TimedPlayer {
 
   /**
    * Gain change: update levels. Mute/solo only touch GainNodes, so the stems keep
-   * their clocks and nothing is seeked; the regular syncDrift keeps them in line.
+   * their clocks and nothing is seeked.
    */
   private touchMix() {
     this.applyGains();
@@ -502,14 +469,6 @@ export class StemMixer implements TimedPlayer {
     }
     this.smoothed = [];
     this.settleUntil = performance.now() + SETTLE_MS;
-  }
-
-  private keepElementsRunning() {
-    if (!this.playing || this.aligning || this.currentSemitones !== 0) return;
-    for (const ch of this.channels) {
-      if (!ch.element.paused || ch.element.ended) continue;
-      void ch.element.play().catch(() => undefined);
-    }
   }
 
   /**
@@ -566,9 +525,9 @@ export class StemMixer implements TimedPlayer {
     const lead = this.channels[0]?.element;
     if (!lead || lead.ended || !lead.paused) return;
     if (this.channels.some((c) => !c.element.paused)) {
-      // One stem stalled: restart it rather than stopping the mix; syncDrift lines
-      // it up once it's playing again.
-      this.keepElementsRunning();
+      // One stem stopped on its own (a stall): restart them all together rather
+      // than stopping the mix, or starting that one alone, out of step.
+      this.regroup();
       return;
     }
     this.playing = false;

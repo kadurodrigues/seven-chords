@@ -220,7 +220,7 @@ export function StemMixerPlayer({
     const timer = setInterval(() => {
       const m = mixer.current;
       if (!m) return;
-      m.syncDrift();
+      m.tick();
       setTime(m.currentTime);
       if (SHOW_SYNC) setSync(m.syncStats);
     }, 100);
@@ -467,7 +467,7 @@ export function StemMixerPlayer({
           {SHOW_SYNC && sync && (
             <p className="mt-1 font-mono text-[11px] leading-snug text-emerald-600">
               clock {sync.clock} · sync {sync.settling ? "settling" : "on"} · regroups{" "}
-              {sync.regroups} · nudges {sync.rateChanges} · drift ms {sync.drift.join(" ")}
+              {sync.regroups} · drift ms {sync.drift.join(" ")}
             </p>
           )}
 

@@ -176,103 +176,50 @@ describe("StemMixer", () => {
     mixer.destroy();
   });
 
-  /** Well after play's settling time, so corrections are allowed. */
+  /** Well after play's settling time, so drift readings are taken. */
   const later = (ms = 0) => performance.now() + 10_000 + ms;
 
-  it("leaves the stems alone while they settle after play", async () => {
-    const mixer = await threeStems();
-    mixer.play();
-    await started();
-    const [lead, , piano] = FakeAudio.instances;
-    lead!.currentTime = 5;
-    piano!.currentTime = 6;
-    mixer.syncDrift(performance.now());
-    expect(piano!.currentTime).toBe(6);
-    expect(piano!.playbackRate).toBe(1);
-    expect(mixer.syncStats.settling).toBe(true);
-    mixer.destroy();
-  });
-
-  it("doesn't correct a stem that's still loading or seeking", async () => {
-    const mixer = await threeStems();
-    mixer.play();
-    await started();
-    const [lead, , piano] = FakeAudio.instances;
-    lead!.currentTime = 5;
-    piano!.currentTime = 6;
-    (piano as unknown as { seeking: boolean }).seeking = true;
-    mixer.syncDrift(later());
-    expect(piano!.currentTime).toBe(6);
-    mixer.destroy();
-  });
-
-  it("eases small drift with a slight speed change, without flip-flopping", async () => {
+  it("only measures drift while playing: never seeks or changes a stem's speed", async () => {
     const mixer = await threeStems();
     mixer.play();
     await started();
     const [lead, guitar, piano] = FakeAudio.instances;
     lead!.currentTime = 5;
-    guitar!.currentTime = 5.03; // between the thresholds: left as it is
-    piano!.currentTime = 5.1; // ahead: slowed down slightly
-
-    mixer.syncDrift(later());
-    expect(guitar!.playbackRate).toBe(1);
-    expect(piano!.playbackRate).toBeCloseTo(0.98);
-    expect(piano!.currentTime).toBe(5.1);
-
-    // Jitter back and forth right after doesn't change its speed again.
-    piano!.currentTime = 4.9;
-    mixer.syncDrift(later(100));
-    expect(piano!.playbackRate).toBeCloseTo(0.98);
-
-    // Once it's clearly behind (smoothed over a few readings), it's sped up.
-    for (let i = 1; i <= 10; i++) mixer.syncDrift(later(1100 * i));
-    expect(piano!.playbackRate).toBeCloseTo(1.02);
-
-    // Back in line: normal speed.
-    piano!.currentTime = 5;
-    for (let i = 11; i <= 30; i++) mixer.syncDrift(later(1100 * i));
-    expect(piano!.playbackRate).toBe(1);
+    guitar!.currentTime = 4.66; // reported a third of a second behind (as on iPhone)
+    piano!.currentTime = 6;
+    for (let i = 0; i < 100; i++) mixer.tick(later(i * 100));
+    expect([lead!.currentTime, guitar!.currentTime, piano!.currentTime]).toEqual([5, 4.66, 6]);
+    expect(FakeAudio.instances.every((a) => a.playbackRate === 1 && !a.paused)).toBe(true);
     expect(mixer.syncStats.regroups).toBe(0);
+    expect(mixer.syncStats.drift).toEqual([0, -340, 1000]);
     mixer.destroy();
   });
 
-  it("seeks every stem together when one is far off, at most every few seconds", async () => {
+  it("takes no drift readings while the stems settle after play", async () => {
+    const mixer = await threeStems();
+    mixer.play();
+    await started();
+    FakeAudio.instances[0]!.currentTime = 5;
+    FakeAudio.instances[2]!.currentTime = 6;
+    mixer.tick(performance.now());
+    expect(mixer.syncStats.settling).toBe(true);
+    expect(mixer.syncStats.drift).toEqual([]);
+    mixer.destroy();
+  });
+
+  it("a stem that stops on its own restarts with all the others, in step", async () => {
     const mixer = await threeStems();
     mixer.play();
     await started();
     const [lead, guitar, piano] = FakeAudio.instances;
     lead!.currentTime = 5;
-    guitar!.currentTime = 5.05;
-    piano!.currentTime = 6;
-
-    const start = later();
-    mixer.syncDrift(start);
+    guitar!.currentTime = 5;
+    piano!.currentTime = 4.2;
+    piano!.paused = true; // stalled
+    mixer.tick(later());
     await started();
-    expect([lead!.currentTime, guitar!.currentTime, piano!.currentTime]).toEqual([5, 5, 5]);
-    expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
-    expect(FakeAudio.instances.every((a) => !a.paused)).toBe(true);
-
-    // Playing on from there, then off again soon after: no second regroup yet.
-    lead!.currentTime = 7;
-    guitar!.currentTime = 7;
-    piano!.currentTime = 8;
-    mixer.syncDrift(start + 2000);
-    expect(piano!.currentTime).toBe(8);
-    mixer.syncDrift(start + 6000);
-    await started();
-    expect(piano!.currentTime).toBe(7);
-    expect(mixer.syncStats.regroups).toBe(2);
-    mixer.destroy();
-  });
-
-  it("puts every stem back to normal speed when paused", async () => {
-    const mixer = await threeStems();
-    mixer.play();
-    await started();
-    FakeAudio.instances[2]!.playbackRate = 1.02;
-    mixer.pause();
-    expect(FakeAudio.instances.every((a) => a.playbackRate === 1)).toBe(true);
+    expect(mixer.syncStats.regroups).toBe(1);
+    expect(FakeAudio.instances.every((a) => a.currentTime === 5 && !a.paused)).toBe(true);
     mixer.destroy();
   });
 
@@ -363,7 +310,7 @@ describe("StemMixer", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(t0).toBeGreaterThanOrEqual(2);
     expect(mixer.currentTime).toBeGreaterThan(t0 + 0.03);
-    mixer.syncDrift();
+    mixer.tick();
     expect(mixer.syncStats.clock).toBe("own");
 
     // Paused: the time stays where it got to, and playing goes on from there.
@@ -380,7 +327,7 @@ describe("StemMixer", () => {
     await started();
     FakeAudio.instances[0]!.currentTime = 3;
     expect(mixer.currentTime).toBe(3);
-    mixer.syncDrift();
+    mixer.tick();
     expect(mixer.syncStats.clock).toBe("stems");
     mixer.destroy();
   });
@@ -394,7 +341,7 @@ describe("StemMixer", () => {
     mixer.seek(11.99);
     mixer.play();
     await started();
-    mixer.syncDrift(performance.now() + 1000);
+    mixer.tick(performance.now() + 1000);
     expect(ended).toBe(1);
     expect(mixer.isPlaying).toBe(false);
     expect(mixer.currentTime).toBe(0);
