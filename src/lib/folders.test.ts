@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  folderChanges,
   folderCounts,
   folderNameProblem,
   songsInFolder,
@@ -35,6 +36,15 @@ describe("folders", () => {
         (f) => f.name,
       ),
     ).toEqual(["Adoração", "Ébano", "rock"]);
+  });
+
+  it("works out which folders to add and take away", () => {
+    expect(folderChanges(["a", "b"], ["b", "c"])).toEqual([
+      { folderId: "c", inFolder: true },
+      { folderId: "a", inFolder: false },
+    ]);
+    expect(folderChanges(["a"], ["a"])).toEqual([]);
+    expect(folderChanges([], ["x"])).toEqual([{ folderId: "x", inFolder: true }]);
   });
 
   it("checks a folder name", () => {
