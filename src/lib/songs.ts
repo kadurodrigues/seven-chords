@@ -17,7 +17,6 @@ export type SongFields = Pick<
   | "chart_capo"
   | "content"
   | "youtube_url"
-  | "intro"
   | "audio_transpose"
 >;
 
@@ -49,8 +48,8 @@ export function useSaveSong() {
     }: {
       id?: string;
       /** Newer columns may be left out, so saving works before their migrations have run. */
-      fields: Omit<SongFields, "youtube_url" | "intro" | "audio_transpose"> &
-        Partial<Pick<SongFields, "youtube_url" | "intro" | "audio_transpose">> &
+      fields: Omit<SongFields, "youtube_url" | "audio_transpose"> &
+        Partial<Pick<SongFields, "youtube_url" | "audio_transpose">> &
         Partial<Pick<Song, "capo" | "audio_sync">>;
     }) => {
       const query = id

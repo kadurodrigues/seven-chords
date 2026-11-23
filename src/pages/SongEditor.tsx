@@ -1,6 +1,5 @@
 import {
   AudioLines,
-  ChevronDown,
   Eye,
   FileUp,
   LoaderCircle,
@@ -12,7 +11,6 @@ import {
   Trash2,
   Undo2,
   Upload,
-  Users,
   Wand2,
 } from "lucide-react";
 import {
@@ -27,7 +25,6 @@ import {
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { HeaderBack } from "@/components/AppHeader";
-import { IntroIcon } from "@/components/IntroBadge";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { SongSheet } from "@/components/SongSheet";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/ui";
@@ -36,7 +33,6 @@ import { readSyncPoints, remapSyncPoints } from "@/lib/audioSync";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
-import { INTROS, introFor } from "@/lib/intro";
 import { ordinalFret } from "@/lib/frets";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
@@ -60,7 +56,6 @@ const EMPTY: SongFields = {
   chart_capo: 0,
   content: "",
   youtube_url: "",
-  intro: "",
   audio_transpose: 0,
 };
 
@@ -105,7 +100,6 @@ function SongForm({ song }: { song?: Song }) {
         content: song.content,
         // Missing until the youtube_url migration has run.
         youtube_url: song.youtube_url ?? "",
-        intro: song.intro ?? "",
         // Missing until the audio_transpose migration has run.
         audio_transpose: song.audio_transpose ?? 0,
       }
@@ -202,7 +196,7 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, intro, audio_transpose, ...rest } = fields;
+    const { youtube_url, audio_transpose, ...rest } = fields;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -218,7 +212,6 @@ function SongForm({ song }: { song?: Song }) {
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
           ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
-          ...((intro || song?.intro) && { intro }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
           // Marks syncing the page to the audio move with their lines.
           ...(song?.audio_sync?.length &&
@@ -385,8 +378,6 @@ function SongForm({ song }: { song?: Song }) {
               </button>
             </div>
           )}
-
-          <IntroField value={fields.intro} onChange={(value) => set("intro", value)} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-start gap-3">
@@ -576,43 +567,6 @@ function PasteHint() {
 }
 
 /** The song's YouTube video: paste a link, see its thumbnail to check it's the right one. */
-/** Which instrument starts the song alone. */
-function IntroField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const found = introFor(value);
-  return (
-    <label className="relative flex h-11 items-center gap-2 rounded-full border border-stone-300 pl-4 focus-within:border-amber-500 dark:border-stone-700">
-      {found ? (
-        <IntroIcon
-          intro={found.id}
-          className="size-5 shrink-0 text-amber-600 dark:text-amber-400"
-        />
-      ) : (
-        <Users className="size-5 shrink-0 text-stone-500" aria-hidden />
-      )}
-      <span className="text-stone-500 dark:text-stone-400">Starts with</span>
-      <select
-        className="h-full cursor-pointer appearance-none rounded-r-full bg-transparent pr-10 font-semibold outline-none"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label="Starts with"
-      >
-        <option value="">The whole band</option>
-        {INTROS.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-      {/* The browser's own arrow sits against the edge; this one is spaced like the
-          rest, over the select so a click on it still opens the list. */}
-      <ChevronDown
-        className="pointer-events-none absolute right-4 size-4 text-stone-500"
-        aria-hidden
-      />
-    </label>
-  );
-}
-
 /**
  * A recording to rehearse with, played on the song screen in whatever key the song
  * is set to. Uploaded when the song is saved.

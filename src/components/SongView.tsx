@@ -59,7 +59,6 @@ interface SongViewProps {
         SongRow,
         | "youtube_url"
         | "chart_capo"
-        | "intro"
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"
@@ -80,6 +79,8 @@ interface SongViewProps {
   onSyncSave?: (points: SyncPoint[]) => Promise<unknown>;
   /** In a setlist: who sings this song at this gig, shown in the header. */
   singer?: string;
+  /** In a setlist: the instrument that starts it alone at this gig. */
+  intro?: string;
 }
 
 /** Marking lines to sync the page to the audio, until it's saved or cancelled. */
@@ -132,6 +133,7 @@ export function SongView({
   onPrevious,
   onSyncSave,
   singer,
+  intro,
 }: SongViewProps) {
   const { transpose, capo } = song;
   // Missing until the chart_capo migration has run.
@@ -442,7 +444,7 @@ export function SongView({
             <span className="text-amber-700 dark:text-amber-400">Show chords</span>
           </button>
         )}
-        <IntroBadge intro={song.intro} />
+        <IntroBadge intro={intro} />
       </div>
 
       {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordStrip chords={chords} />}
