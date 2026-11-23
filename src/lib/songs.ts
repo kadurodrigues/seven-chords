@@ -19,7 +19,6 @@ export type SongFields = Pick<
   | "youtube_url"
   | "intro"
   | "audio_transpose"
-  | "singer"
 >;
 
 export const songsKey = ["songs"] as const;
@@ -50,8 +49,8 @@ export function useSaveSong() {
     }: {
       id?: string;
       /** Newer columns may be left out, so saving works before their migrations have run. */
-      fields: Omit<SongFields, "youtube_url" | "intro" | "audio_transpose" | "singer"> &
-        Partial<Pick<SongFields, "youtube_url" | "intro" | "audio_transpose" | "singer">> &
+      fields: Omit<SongFields, "youtube_url" | "intro" | "audio_transpose"> &
+        Partial<Pick<SongFields, "youtube_url" | "intro" | "audio_transpose">> &
         Partial<Pick<Song, "capo" | "audio_sync">>;
     }) => {
       const query = id

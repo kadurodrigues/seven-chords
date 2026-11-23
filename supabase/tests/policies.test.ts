@@ -721,3 +721,48 @@ describe("setlist notes", () => {
     ).rejects.toThrow(/check constraint/);
   });
 });
+
+describe("singer per setlist entry", () => {
+  const SONG = "dddddddd-0000-0000-0000-000000000001";
+  const GIG = "dddddddd-0000-0000-0000-000000000002";
+  const ENTRY = "dddddddd-0000-0000-0000-000000000003";
+  const singer = async (user: string) =>
+    (await as(user, "select singer from public.setlist_songs where id = $1", [ENTRY])).rows;
+
+  beforeAll(async () => {
+    await as(A, "insert into public.songs (id, title) values ($1, 'Sung')", [SONG]);
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Singers', '2099-02-01')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_songs (id, setlist_id, song_id, position) values ($1, $2, $3, 1)",
+      [ENTRY, GIG, SONG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
+      [GIG],
+    );
+  });
+
+  test("songs have no singer of their own any more", async () => {
+    await expect(as(A, "select singer from public.songs")).rejects.toThrow(/singer/);
+  });
+
+  test("the owner sets the singer for this gig; a bandmate reads it but can't change it", async () => {
+    expect(await singer(A)).toEqual([{ singer: "" }]);
+    await as(A, "update public.setlist_songs set singer = 'Ana' where id = $1", [ENTRY]);
+    expect(await singer(B)).toEqual([{ singer: "Ana" }]);
+    await as(B, "update public.setlist_songs set singer = 'hacked' where id = $1", [ENTRY]);
+    expect(await singer(A)).toEqual([{ singer: "Ana" }]);
+  });
+
+  test("a singer's name has a length limit", async () => {
+    await expect(
+      as(A, "update public.setlist_songs set singer = repeat('x', 101) where id = $1", [ENTRY]),
+    ).rejects.toThrow(/check constraint/);
+  });
+});
