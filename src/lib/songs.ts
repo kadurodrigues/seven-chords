@@ -207,6 +207,28 @@ export function matchesSearch(song: Song, search: string): boolean {
   return !query || fold(`${song.title} ${song.artist}`).includes(query);
 }
 
+/** Shown for songs with no artist, grouped last. */
+export const NO_ARTIST = "No artist";
+
+/**
+ * Songs grouped by artist for the Songs tab: artists A–Z, ignoring case and
+ * accents (so "Fhop" and "fhop" are one group, named as first written), songs in
+ * the order given (by title), and songs with no artist last.
+ */
+export function groupByArtist(songs: Song[]): { artist: string; songs: Song[] }[] {
+  const groups = new Map<string, { artist: string; songs: Song[] }>();
+  for (const song of songs) {
+    const artist = song.artist.trim();
+    const key = artist ? fold(artist) : "";
+    const group = groups.get(key) ?? { artist: artist || NO_ARTIST, songs: [] };
+    group.songs.push(song);
+    groups.set(key, group);
+  }
+  return [...groups]
+    .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
+    .map(([, group]) => group);
+}
+
 /** The letter a song is filed under: "É Tudo" under E, "1979" under #. */
 export function indexLetter(song: Song): string {
   const first = fold(song.title.trim()).charAt(0).toUpperCase();

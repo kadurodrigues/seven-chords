@@ -12,7 +12,7 @@ import { useSetlists } from "@/lib/setlists";
 import { useLibrary, useUserId } from "@/hooks/useOwned";
 import { useShares } from "@/lib/shares";
 import { sharedWithMe, useSongShares } from "@/lib/songShares";
-import { indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
+import { groupByArtist, indexLetter, matchesSearch, useSongs, type Song } from "@/lib/songs";
 
 type Tab = "songs" | "setlists";
 
@@ -108,6 +108,16 @@ function SongList() {
   const [focused, setFocused] = useState(false);
   const visible = songs.data?.filter((song) => matchesSearch(song, search)) ?? [];
   const sharedVisible = shared.filter(({ song }) => matchesSearch(song, search));
+  // A–Z, with letter headings once the library is long, or under each artist.
+  const [order, setOrder] = useStoredState<"title" | "artist">("songOrder", "title");
+  const groups =
+    order === "artist"
+      ? groupByArtist(visible).map((g) => ({
+          heading: g.artist,
+          count: g.songs.length,
+          songs: g.songs,
+        }))
+      : byLetter(visible, !search.trim() && visible.length >= LETTERS_FROM);
 
   return (
     <section>
@@ -134,6 +144,35 @@ function SongList() {
           <Plus className="size-5" aria-hidden /> New song
         </Link>
       </div>
+
+      {(songs.data?.length ?? 0) > 1 && (
+        <div
+          role="group"
+          aria-label="Order songs"
+          className="mb-4 inline-flex rounded-full bg-stone-100 p-1 dark:bg-stone-900"
+        >
+          {(
+            [
+              ["title", "A–Z"],
+              ["artist", "By artist"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setOrder(value)}
+              aria-pressed={order === value}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                order === value
+                  ? "bg-white shadow-sm dark:bg-stone-800"
+                  : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {sharedVisible.length > 0 && (
         <section className="mb-6">
@@ -183,26 +222,41 @@ function SongList() {
           <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
         )
       ) : (
-        <SongRows songs={visible} grouped={!search.trim() && visible.length >= LETTERS_FROM} />
+        <SongRows groups={groups} />
       )}
     </section>
   );
 }
 
-function SongRows({ songs, grouped }: { songs: Song[]; grouped: boolean }) {
+interface SongGroup {
+  /** Empty for one plain list with no headings. */
+  heading: string;
+  /** Shown beside the heading, e.g. an artist's number of songs. */
+  count?: number;
+  songs: Song[];
+}
+
+/** Songs under letter headings when `lettered`, otherwise as one plain list. */
+function byLetter(songs: Song[], lettered: boolean): SongGroup[] {
   const groups = new Map<string, Song[]>();
   for (const song of songs) {
-    const letter = grouped ? indexLetter(song) : "";
+    const letter = lettered ? indexLetter(song) : "";
     groups.set(letter, [...(groups.get(letter) ?? []), song]);
   }
+  return [...groups].map(([heading, songs]) => ({ heading, songs }));
+}
 
+function SongRows({ groups }: { groups: SongGroup[] }) {
   return (
     <div>
-      {[...groups].map(([letter, group]) => (
-        <section key={letter} aria-label={letter || undefined}>
-          {letter && (
-            <h2 className="sticky top-0 z-10 bg-white/95 pt-4 pb-1 text-sm font-bold text-stone-500 backdrop-blur dark:bg-stone-950/95">
-              {letter}
+      {groups.map(({ heading, count, songs: group }) => (
+        <section key={heading} aria-label={heading || undefined}>
+          {heading && (
+            <h2 className="sticky top-0 z-10 flex items-baseline gap-2 bg-white/95 pt-4 pb-1 text-sm font-bold text-stone-500 backdrop-blur dark:bg-stone-950/95">
+              <span className="truncate">{heading}</span>
+              {count !== undefined && (
+                <span className="font-normal text-stone-400 tabular-nums">{count}</span>
+              )}
             </h2>
           )}
           <ul>
