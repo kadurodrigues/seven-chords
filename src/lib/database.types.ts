@@ -133,6 +133,18 @@ export type StemJobRow = {
   finished_at: string | null;
 };
 
+/** A person's name as bandmates see it; made by the database when the account is. */
+export type ProfileRow = {
+  /** The account's id. */
+  id: string;
+  first_name: string;
+  last_name: string;
+  /** Google's picture; empty when there's none. */
+  avatar_url: string;
+  created_at: string;
+  updated_at: string;
+};
+
 type Generated = "id" | "user_id" | "created_at" | "updated_at";
 
 /** Required columns as in Row; columns with database defaults are optional. */
@@ -173,6 +185,7 @@ export type Database = {
       song_folders: Table<SongFolderRow, "user_id">;
       song_folder_items: Table<SongFolderItemRow, "user_id">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
+      profiles: Table<ProfileRow, "first_name" | "last_name" | "avatar_url">;
       stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;
     };
     Views: { [_ in never]: never };

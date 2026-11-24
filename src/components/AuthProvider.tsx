@@ -10,12 +10,16 @@ import {
 } from "react";
 
 import { borrowedUntil, endBorrowed, isBorrowed, startBorrowed } from "@/lib/borrowedDevice";
+import { cleanName, fullName, useMyProfile, type ProfileName } from "@/lib/profiles";
 import { supabase } from "@/lib/supabase";
 
 export type AuthStatus = "loading" | "signed-out" | "signed-in";
 
 export interface Profile {
+  /** First and last name from the profile page, or Google's until that has loaded. */
   name: string | null;
+  /** True once the profile has loaded with no name set, to ask for one. */
+  needsName: boolean;
   email: string | null;
   avatarUrl: string | null;
 }
@@ -42,10 +46,10 @@ interface AuthContextValue {
   /** Adds or changes the password for signing in without Google. */
   setPassword: (password: string) => Promise<string | null>;
   /**
-   * Creates an account with a password; only invited emails are let in. Resolves
+   * Creates an account with a password, and the name bandmates will see. Resolves
    * to "sent" once the confirmation email is on its way, or to an error message.
    */
-  signUp: (email: string, password: string) => Promise<"sent" | string>;
+  signUp: (email: string, password: string, name: ProfileName) => Promise<"sent" | string>;
   /** Sends the confirmation email again. Resolves to an error message, or null. */
   resendConfirmation: (email: string) => Promise<string | null>;
   /** Emails a link to set a new password. Resolves to an error message, or null. */
@@ -66,6 +70,7 @@ function profileOf(user: User): Profile {
   const avatar = text(meta["avatar_url"]) ?? text(meta["picture"]);
   return {
     name: text(meta["full_name"]) ?? text(meta["name"]),
+    needsName: false,
     email: user.email ?? null,
     avatarUrl: avatar?.startsWith("https://") ? avatar : null,
   };
@@ -171,12 +176,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Email links come back to /auth/confirm, on whichever host sent them.
   const confirmUrl = () => `${window.location.origin}/auth/confirm`;
 
-  const signUp = useCallback(async (email: string, password: string) => {
+  const signUp = useCallback(async (email: string, password: string, name: ProfileName) => {
     setError(null);
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: confirmUrl() },
+      options: {
+        emailRedirectTo: confirmUrl(),
+        // Copied into the profile by the database when the account is made.
+        data: { first_name: cleanName(name.first_name), last_name: cleanName(name.last_name) },
+      },
     });
     if (error) return explain(error);
     // An email that already has an account gets no error (so sign-up can't be
@@ -214,11 +223,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error?.message ?? null;
   }, []);
 
+  const saved = useMyProfile(user?.id).data;
+  const profile = useMemo(() => {
+    if (!user) return null;
+    const fromAuth = profileOf(user);
+    // Undefined while loading (or offline with nothing saved); null before the migration.
+    if (!saved) return fromAuth;
+    const name = fullName(saved);
+    return { ...fromAuth, name: name ?? fromAuth.name, needsName: !name };
+  }, [user, saved]);
+
   const value = useMemo(
     () => ({
       status,
       user,
-      profile: user ? profileOf(user) : null,
+      profile,
       error,
       borrowedUntil: until,
       signInWithGoogle,
@@ -233,6 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [
       status,
       user,
+      profile,
       error,
       until,
       signInWithGoogle,

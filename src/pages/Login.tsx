@@ -6,6 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { PasswordInput } from "@/components/PasswordInput";
 import { field, primaryButton, secondaryButton } from "@/components/ui";
 import { BORROWED_HOURS } from "@/lib/borrowedDevice";
+import { MAX_NAME } from "@/lib/profiles";
 
 type Mode = "sign-in" | "sign-up" | "reset";
 
@@ -193,7 +194,7 @@ function SignInForm({ email, onEmailChange, onModeChange }: FormProps) {
 
 const MIN_PASSWORD = 8;
 
-/** A new account with a password; Supabase lets in only emails a setlist was shared with. */
+/** A new account with a password, and the name bandmates see instead of the email. */
 function SignUpForm({
   email,
   onEmailChange,
@@ -201,18 +202,24 @@ function SignUpForm({
   onSent,
 }: FormProps & { onSent: (sent: Sent) => void }) {
   const { signUp } = useAuth();
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (!firstName.trim()) return setError("Type your first name, so bandmates know it's you.");
     if (password.length < MIN_PASSWORD)
       return setError(`Use at least ${MIN_PASSWORD} characters for the password.`);
     setBusy(true);
     setError(null);
     const address = email.trim();
-    const result = await signUp(address, password);
+    const result = await signUp(address, password, {
+      first_name: firstName,
+      last_name: lastName,
+    });
     setBusy(false);
     if (result === "sent") onSent({ kind: "confirm", email: address });
     else setError(result);
@@ -225,6 +232,29 @@ function SignUpForm({
         <p className="mt-1 text-stone-500 dark:text-stone-400">
           Use the email a bandmate shared a setlist with.
         </p>
+      </div>
+      <div className="flex gap-3">
+        <label className="block min-w-0 flex-1">
+          <span className={labelText}>First name</span>
+          <input
+            className={field}
+            autoComplete="given-name"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            maxLength={MAX_NAME}
+            required
+          />
+        </label>
+        <label className="block min-w-0 flex-1">
+          <span className={labelText}>Last name</span>
+          <input
+            className={field}
+            autoComplete="family-name"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            maxLength={MAX_NAME}
+          />
+        </label>
       </div>
       <EmailField value={email} onChange={onEmailChange} />
       <label className="block">
