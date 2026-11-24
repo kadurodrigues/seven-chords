@@ -24,10 +24,7 @@ export function useBandmateRows() {
   return useQuery({
     queryKey: bandmatesKey,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("bandmates")
-        .select("*")
-        .order("created_at");
+      const { data, error } = await supabase.from("bandmates").select("*").order("created_at");
       if (error) throw error;
       return data;
     },

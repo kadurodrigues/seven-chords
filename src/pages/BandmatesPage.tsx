@@ -135,7 +135,9 @@ export function BandmatesPage() {
               </PersonRow>
             ))
           ) : (
-            <Empty>{search.isFetching || typed !== query ? "Searching…" : "No one by that name."}</Empty>
+            <Empty>
+              {search.isFetching || typed !== query ? "Searching…" : "No one by that name."}
+            </Empty>
           )}
         </Section>
       ) : (

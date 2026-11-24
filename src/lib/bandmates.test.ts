@@ -18,9 +18,12 @@ const row = (
 
 describe("groupBandmates", () => {
   const people = new Map(
-    [person("z", "Zé"), person("a", "Ana", "Silva"), person("in", "Inês"), person("out", "Rui")].map(
-      (p) => [p.id, p],
-    ),
+    [
+      person("z", "Zé"),
+      person("a", "Ana", "Silva"),
+      person("in", "Inês"),
+      person("out", "Rui"),
+    ].map((p) => [p.id, p]),
   );
 
   test("sorts pairs into bandmates (by name) and requests each way", () => {

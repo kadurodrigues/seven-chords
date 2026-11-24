@@ -904,9 +904,11 @@ describe("profiles", () => {
   const GOOGLE = "00000000-0000-0000-0000-0000000000d2";
   const profile = async (user: string) =>
     (
-      await as(user, "select first_name, last_name, avatar_url from public.profiles where id = $1", [
+      await as(
         user,
-      ])
+        "select first_name, last_name, avatar_url from public.profiles where id = $1",
+        [user],
+      )
     ).rows;
 
   test("accounts from before get a profile, the Google name split at its first space", async () => {
@@ -975,7 +977,9 @@ describe("profiles", () => {
 
   test("signed-out visitors and the app can't run the profile trigger", async () => {
     await expect(as(null, "select * from public.profiles")).rejects.toThrow(/permission denied/);
-    await expect(as(B, "select public.sync_profile()")).rejects.toThrow(/permission denied|trigger/);
+    await expect(as(B, "select public.sync_profile()")).rejects.toThrow(
+      /permission denied|trigger/,
+    );
   });
 });
 
@@ -1010,9 +1014,7 @@ describe("bandmates", () => {
       "select distinct recipient_id from public.setlist_shares where email = 'band@example.com'",
     );
     expect(shares.rows).toEqual([{ recipient_id: B }]);
-    expect(await pairs(B)).toEqual([
-      expect.objectContaining({ status: "accepted", dated: true }),
-    ]);
+    expect(await pairs(B)).toEqual([expect.objectContaining({ status: "accepted", dated: true })]);
   });
 
   test("asking, then only the person asked can accept", async () => {
@@ -1065,9 +1067,7 @@ describe("bandmates", () => {
 
   test("either of the two can end it, which hides the profile again", async () => {
     await as(D, "delete from public.bandmates where requester_id = $1", [E]);
-    expect(
-      (await as(E, "select 1 from public.profiles where id = $1", [D])).rows,
-    ).toEqual([]);
+    expect((await as(E, "select 1 from public.profiles where id = $1", [D])).rows).toEqual([]);
   });
 
   test("search finds names only: two letters or more, never you or the nameless", async () => {
