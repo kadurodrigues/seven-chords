@@ -30,3 +30,9 @@ dist-ssr
 
 # Vercel
 .vercel
+
+# Agent skills installed locally (npx skills add) and personal Claude Code settings
+.agents/
+.claude/skills/
+.claude/settings.local.json
+skills-lock.json
