@@ -668,7 +668,6 @@ export function SongView({
           defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeAudio}
           onLink={linkAudio}
-          keepExpanded={syncing}
           footer={
             onSyncSave &&
             syncing && (
@@ -712,7 +711,6 @@ export function SongView({
             syncing &&
             !audioPath && (
               <SyncControls
-                dark
                 marks={syncPoints.length}
                 marking={marking}
                 ready={Boolean(youtubeLink?.player)}
@@ -762,14 +760,13 @@ export function SongView({
 }
 
 /**
- * The bottom of the audio or YouTube window, for the song's owner: how the page is
+ * The card under the audio or YouTube window, for the song's owner: how the page is
  * synced to the recording, and marking lines to sync it.
  */
 function SyncControls({
   marks,
   marking,
   ready,
-  dark = false,
   onStart,
   onUndo,
   onCancel,
@@ -779,7 +776,6 @@ function SyncControls({
   marks: number;
   marking: Marking | null;
   ready: boolean;
-  dark?: boolean;
   onStart: () => void;
   onUndo: () => void;
   onCancel: () => void;
@@ -787,32 +783,32 @@ function SyncControls({
   /** Hides these controls again. */
   onDone: () => void;
 }) {
-  const border = dark ? "border-stone-800" : "border-stone-200 dark:border-stone-800";
-  const muted = dark ? "text-stone-400" : "text-stone-500";
-  const textButton = dark
-    ? "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-300 hover:bg-stone-800 disabled:opacity-40"
-    : "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
+  const muted = "text-stone-500 dark:text-stone-400";
+  const textButton =
+    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
+  const mainButton =
+    "flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-50";
 
   if (!marking)
     return (
-      <div className={`mt-2 flex items-center gap-2 border-t ${border} pt-2`}>
+      <div className="flex items-center gap-2">
         <p className={`min-w-0 flex-1 text-sm ${muted}`}>
           {marks > 0
             ? `Page synced at ${marks} ${marks === 1 ? "line" : "lines"}`
-            : "Page not synced yet: it scrolls evenly"}
+            : "Not synced yet: the page scrolls evenly"}
         </p>
-        <button type="button" onClick={onStart} disabled={!ready} className={textButton}>
-          <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
-        </button>
         <button type="button" onClick={onDone} className={textButton}>
           Done
+        </button>
+        <button type="button" onClick={onStart} disabled={!ready} className={mainButton}>
+          <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
         </button>
       </div>
     );
 
   const count = marking.added.length;
   return (
-    <div className={`mt-2 border-t ${border} pt-2`}>
+    <div>
       <p className="text-sm">
         <span className="font-semibold">Tap each line as the audio reaches it.</span>{" "}
         <span className={muted}>
@@ -827,7 +823,7 @@ function SyncControls({
           {marking.error}
         </p>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1">
+      <div className="mt-2 flex items-center justify-end gap-1">
         <button
           type="button"
           onClick={onUndo}
@@ -839,12 +835,7 @@ function SyncControls({
         <button type="button" onClick={onCancel} disabled={marking.saving} className={textButton}>
           Cancel
         </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={marking.saving}
-          className="flex h-9 items-center rounded-full bg-amber-500 px-4 text-sm font-semibold text-stone-950 disabled:opacity-50"
-        >
+        <button type="button" onClick={onSave} disabled={marking.saving} className={mainButton}>
           {marking.saving ? "Saving…" : "Save"}
         </button>
       </div>

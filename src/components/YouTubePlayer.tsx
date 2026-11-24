@@ -31,6 +31,7 @@ export function YouTubePlayer({
   initialSeek?: number | null;
   onClose: () => void;
   onLink?: (link: AudioLink | null) => void;
+  /** More controls, in a card of their own under the window. */
   footer?: ReactNode;
   /**
    * False keeps the recording loaded and playable from the song's toolbar, with no
@@ -191,6 +192,7 @@ export function YouTubePlayer({
       open={windowOpen}
       onClose={onClose}
       closeLabel="Close YouTube"
+      attached={status !== "fallback" ? footer : undefined}
       actions={
         <a
           href={watchUrl(video)}
@@ -222,7 +224,6 @@ export function YouTubePlayer({
               className={`aspect-video w-full bg-black ${dragging ? "pointer-events-none" : ""}`}
             />
           )}
-          {footer && status !== "fallback" && <div className="px-3 pb-3">{footer}</div>}
         </div>
       )}
     </FloatingWindow>
