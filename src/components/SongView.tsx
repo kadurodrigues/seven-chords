@@ -792,28 +792,35 @@ function SyncControls({
 
   if (!marking)
     return (
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1 pl-1 text-sm leading-snug">
-          <p className="font-semibold">
-            {marks > 0 ? `Synced at ${marks} ${marks === 1 ? "line" : "lines"}` : "Not synced yet"}
-          </p>
-          <p className={muted}>
-            {marks > 0 ? "The page follows the recording" : "The page scrolls evenly"}
-          </p>
+      <div>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1 pt-1 pl-1 text-sm leading-snug">
+            <p className="font-semibold">
+              {marks > 0
+                ? `Synced at ${marks} ${marks === 1 ? "line" : "lines"}`
+                : "Not synced yet"}
+            </p>
+            <p className={muted}>
+              {marks > 0 ? "The page follows the recording" : "The page scrolls evenly"}
+            </p>
+          </div>
+          {/* Like the window's own ✕ above: hides this card, the player stays. */}
+          <button
+            type="button"
+            onClick={onDone}
+            aria-label="Hide marking"
+            title="Hide marking"
+            className="-mt-1 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
         </div>
-        <button type="button" onClick={onStart} disabled={!ready} className={mainButton}>
-          <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
-        </button>
-        {/* Like the window's own ✕ above: hides this card, the player stays. */}
-        <button
-          type="button"
-          onClick={onDone}
-          aria-label="Hide marking"
-          title="Hide marking"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200"
-        >
-          <X className="size-5" aria-hidden />
-        </button>
+        {/* Where Save is while marking, so the button stays put. */}
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={onStart} disabled={!ready} className={mainButton}>
+            <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
+          </button>
+        </div>
       </div>
     );
 
