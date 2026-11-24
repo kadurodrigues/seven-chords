@@ -65,7 +65,8 @@ export function SongRow({
               <span className="truncate text-stone-600 dark:text-stone-400">{song.artist}</span>
             )}
             {showCapo && song.capo > 0 && (
-              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+              // Neutral: a setting of the song, unlike the amber who-sings and who-starts badges.
+              <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
                 Capo {ordinalFret(song.capo)} fret
               </span>
             )}

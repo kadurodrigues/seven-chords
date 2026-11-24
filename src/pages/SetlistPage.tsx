@@ -211,11 +211,13 @@ export function SetlistPage() {
               <button
                 type="button"
                 onClick={() => setSharing(true)}
-                className="flex size-11 items-center justify-center rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+                // Neutral like Leave and Archive, so it isn't read as one more avatar.
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full font-semibold text-stone-700 hover:bg-stone-100 active:bg-stone-200 sm:px-3.5 dark:text-stone-200 dark:hover:bg-stone-800"
                 aria-label={going > 0 ? `Invite bandmates, ${going} playing` : "Invite bandmates"}
                 title="Invite bandmates to this gig"
               >
-                <UserPlus className="size-5" aria-hidden />
+                <UserPlus className="size-5 text-stone-500" aria-hidden />
+                <span className="hidden sm:inline">Invite</span>
               </button>
             )}
             {/* A played gig stays, to look back at what was played. */}
