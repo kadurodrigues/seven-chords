@@ -178,20 +178,6 @@ export function SetlistPage() {
           </button>
         </HeaderActions>
       )}
-      {mine && isUpcoming(setlist) && (
-        <HeaderActions>
-          <button
-            type="button"
-            onClick={() => setSharing(true)}
-            className="flex min-h-11 items-center gap-2 rounded-full px-3.5 font-semibold text-stone-700 hover:bg-stone-100 active:bg-stone-200 dark:text-stone-200 dark:hover:bg-stone-800"
-            title="Invite bandmates to this gig"
-          >
-            <UserPlus className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
-            Invite
-            {going > 0 && <span className="font-normal text-stone-400 tabular-nums">{going}</span>}
-          </button>
-        </HeaderActions>
-      )}
 
       <header className="mb-10">
         <div className="flex items-start gap-1">
@@ -207,7 +193,7 @@ export function SetlistPage() {
               <Pencil className="size-5" aria-hidden />
             </button>
           )}
-          {/* Who's playing, at the right of the title. */}
+          {/* Who's playing, at the right of the title, and (on your upcoming gig) Invite. */}
           <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
             {members.length > 1 &&
               (mine && isUpcoming(setlist) ? (
@@ -221,6 +207,17 @@ export function SetlistPage() {
               ) : (
                 <AvatarGroup members={members} />
               ))}
+            {mine && isUpcoming(setlist) && (
+              <button
+                type="button"
+                onClick={() => setSharing(true)}
+                className="flex size-11 items-center justify-center rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:hover:bg-amber-500/25"
+                aria-label={going > 0 ? `Invite bandmates, ${going} playing` : "Invite bandmates"}
+                title="Invite bandmates to this gig"
+              >
+                <UserPlus className="size-5" aria-hidden />
+              </button>
+            )}
             {!mine && (
               <button
                 type="button"
