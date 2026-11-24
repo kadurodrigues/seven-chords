@@ -7,7 +7,6 @@ import {
   FolderPlus,
   LoaderCircle,
   Minus,
-  MonitorPlay,
   Pencil,
   Plus,
   SlidersHorizontal,
@@ -52,7 +51,8 @@ import {
 import { useStoredState } from "@/hooks/useStoredState";
 import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
-import { parseYouTube, thumbnailUrl, watchUrl } from "@/lib/youtube";
+import { checkParts, draftsKey, partDrafts } from "@/lib/medley";
+import { YouTubePartsField } from "@/components/YouTubePartsField";
 import {
   useDeleteSong,
   useSaveSong,
@@ -68,7 +68,6 @@ const EMPTY: SongFields = {
   key: "",
   chart_capo: 0,
   content: "",
-  youtube_url: "",
   audio_transpose: 0,
 };
 
@@ -131,8 +130,6 @@ function SongForm({ song }: { song?: Song }) {
         // Missing until the chart_capo migration has run, when charts had no capo of their own.
         chart_capo: song.chart_capo ?? 0,
         content: song.content,
-        // Missing until the youtube_url migration has run.
-        youtube_url: song.youtube_url ?? "",
         // Missing until the audio_transpose migration has run.
         audio_transpose: song.audio_transpose ?? 0,
       }
@@ -146,9 +143,18 @@ function SongForm({ song }: { song?: Song }) {
   // The key is the one the song sounds in, so the capo raises the chords' shapes.
   const shapesKey = guessKey(parsed);
   const keyGuess = shapesKey && transposeChord(shapesKey, fields.chart_capo);
-  const video = parseYouTube(fields.youtube_url);
+  // The YouTube video, or a medley's videos, as typed.
+  const [parts, setParts] = useState(() => partDrafts(song));
+  const [initialParts] = useState(() => draftsKey(parts));
+  const checkedParts = checkParts(parts);
+  const medley = parts.length > 1;
+  // Medleys play from YouTube only (for now): no audio file alongside.
+  const hasAudio = audio instanceof File || (Boolean(song?.audio_path) && audio !== null);
   const dirty =
-    JSON.stringify(fields) !== JSON.stringify(initial) || audio !== undefined || foldersChanged;
+    JSON.stringify(fields) !== JSON.stringify(initial) ||
+    draftsKey(parts) !== initialParts ||
+    audio !== undefined ||
+    foldersChanged;
   // Opened from a setlist: back there, rather than to the song's own screen.
   const back = params.get("back");
   const returnTo = back?.startsWith("/") && !back.startsWith("//") ? back : null;
@@ -229,8 +235,10 @@ function SongForm({ song }: { song?: Song }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (fields.youtube_url.trim() && !video) return;
-    const { youtube_url, audio_transpose, ...rest } = fields;
+    // What's wrong shows under each video.
+    if (Object.keys(checkedParts.problems).length > 0) return;
+    const { audio_transpose, ...rest } = fields;
+    const youtube = checkedParts.rows;
     // Errors show below the text box from save.error.
     const saved = await save
       .mutateAsync({
@@ -245,7 +253,11 @@ function SongForm({ song }: { song?: Song }) {
           ...((!song || fields.chart_capo !== initial.chart_capo) && { capo: fields.chart_capo }),
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
-          ...((youtube_url.trim() || song?.youtube_url) && { youtube_url: youtube_url.trim() }),
+          // The first video's link goes in youtube_url too, for older versions of the app.
+          ...((youtube.length > 0 || song?.youtube_url || song?.youtube_parts?.length) && {
+            youtube_url: youtube[0]?.url ?? "",
+            youtube_parts: youtube,
+          }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
           // Marks syncing the page to the audio move with their lines.
           ...(song?.audio_sync?.length &&
@@ -434,21 +446,31 @@ function SongForm({ song }: { song?: Song }) {
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-start gap-3">
-          <YouTubeField
-            value={fields.youtube_url}
-            onChange={(value) => set("youtube_url", value)}
-          />
-          <AudioField
-            attached={Boolean(song?.audio_path)}
-            change={audio}
-            onChange={(change) => {
-              setAudioChange(change);
-              setAudioError("");
-            }}
-            error={audioError}
+        <div className="mt-4">
+          <YouTubePartsField
+            parts={parts}
+            checked={checkedParts}
+            onChange={setParts}
+            addBlocked={
+              hasAudio
+                ? "Medleys play from YouTube for now: remove the audio file to add another video."
+                : undefined
+            }
           />
         </div>
+        {!medley && (
+          <div className="mt-3 flex flex-wrap items-start gap-3">
+            <AudioField
+              attached={Boolean(song?.audio_path)}
+              change={audio}
+              onChange={(change) => {
+                setAudioChange(change);
+                setAudioError("");
+              }}
+              error={audioError}
+            />
+          </div>
+        )}
 
         <FolderField
           folders={folders}
@@ -995,50 +1017,6 @@ function MixerFields({
         )}
       </div>
       {dialog}
-    </div>
-  );
-}
-
-function YouTubeField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const video = parseYouTube(value);
-  const invalid = value.trim() !== "" && !video;
-  return (
-    <div className="min-w-64 flex-1">
-      <label className="flex h-11 items-center gap-2 rounded-full border border-stone-300 px-4 focus-within:border-amber-500 dark:border-stone-700">
-        <MonitorPlay className="size-5 shrink-0 text-stone-500" aria-hidden />
-        <span className="sr-only">YouTube link</span>
-        <input
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-stone-400 dark:placeholder:text-stone-600"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="YouTube link (optional)"
-          inputMode="url"
-          maxLength={300}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? "youtube-error" : undefined}
-        />
-      </label>
-      {invalid && (
-        <p id="youtube-error" className="mt-2 px-4 text-sm text-red-600 dark:text-red-400">
-          That isn't a link to a YouTube video. Copy it from the video's Share button.
-        </p>
-      )}
-      {video && (
-        <a
-          href={watchUrl(video)}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-3 ml-1 inline-flex items-center gap-3 rounded-xl text-sm text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-stone-100"
-        >
-          <img
-            src={thumbnailUrl(video)}
-            alt=""
-            onError={(e) => (e.currentTarget.style.visibility = "hidden")}
-            className="h-14 w-24 rounded-lg bg-stone-200 object-cover dark:bg-stone-800"
-          />
-          Check it on YouTube
-        </a>
-      )}
     </div>
   );
 }

@@ -3,13 +3,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { FloatingWindow } from "@/components/FloatingWindow";
 import type { AudioLink } from "@/lib/audioSync";
-import { YouTubeSyncedPlayer, embedUrl, watchUrl, type YouTubeVideo } from "@/lib/youtube";
+import { YouTubeSyncedPlayer, embedUrl, watchUrl, type YouTubePart } from "@/lib/youtube";
 
 /** YouTube asks for an embedded player of at least 200×200; 16:9 at 200 high. */
 const VIDEO_WIDTH = 356;
 
 /**
- * The song's YouTube video in a small floating window that can be dragged anywhere.
+ * The song's YouTube video (a medley's videos, one after another) in a small
+ * floating window that can be dragged anywhere.
  * Connected to the YouTube IFrame Player API so the page can sync and auto-scroll
  * with the video; falls back to a plain embed if the script is blocked.
  *
@@ -17,7 +18,7 @@ const VIDEO_WIDTH = 356;
  * song whose page is synced to YouTube can still be followed from the toolbar.
  */
 export function YouTubePlayer({
-  video,
+  parts,
   title,
   initialSeek,
   onClose,
@@ -25,7 +26,8 @@ export function YouTubePlayer({
   footer,
   windowOpen = true,
 }: {
-  video: YouTubeVideo;
+  /** At least one; a medley's play in order (see readYouTubeParts). */
+  parts: YouTubePart[];
   title: string;
   /** Seconds to jump to and play from as soon as the video opens (e.g. from a tapped line). */
   initialSeek?: number | null;
@@ -46,6 +48,9 @@ export function YouTubePlayer({
   const [status, setStatus] = useState<"loading" | "ready" | "fallback">("loading");
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  /** The medley part playing. */
+  const [partIndex, setPartIndex] = useState(0);
+  const part = parts[partIndex] ?? parts[0]!;
   /** Play or seek+play requested while the API was still loading. */
   const queued = useRef<{ from?: number } | null>(
     initialSeek !== undefined && initialSeek !== null ? { from: initialSeek } : null,
@@ -59,7 +64,7 @@ export function YouTubePlayer({
 
     // Never autoplay on mount: a song with sync marks keeps this player hidden and
     // must not start the video until the toolbar or a marked line asks for it.
-    void YouTubeSyncedPlayer.mount(container, video, false, {
+    void YouTubeSyncedPlayer.mount(container, parts, false, {
       onReady: (created) => {
         if (cancelled) return;
         playerRef.current = created;
@@ -82,6 +87,9 @@ export function YouTubePlayer({
       onEnd: () => {
         if (!cancelled) setPlaying(false);
       },
+      onPartChange: (index) => {
+        if (!cancelled) setPartIndex(index);
+      },
       onFallback: () => {
         if (cancelled) return;
         playerRef.current = null;
@@ -98,7 +106,7 @@ export function YouTubePlayer({
       playerRef.current = null;
       teardown?.();
     };
-  }, [video]);
+  }, [parts]);
 
   // A seek requested after the player is already up (tap a marked line, then open).
   useEffect(() => {
@@ -186,7 +194,8 @@ export function YouTubePlayer({
     <FloatingWindow
       storageKey="playerPosition"
       label={`YouTube player: ${title}`}
-      title={title}
+      // A medley says which of its songs is playing.
+      title={parts.length > 1 ? `${partIndex + 1}/${parts.length} · ${part.name || title}` : title}
       width={VIDEO_WIDTH}
       dark
       open={windowOpen}
@@ -195,7 +204,7 @@ export function YouTubePlayer({
       attached={status !== "fallback" ? footer : undefined}
       actions={
         <a
-          href={watchUrl(video)}
+          href={watchUrl({ id: part.video.id, start: Math.floor(part.start) })}
           target="_blank"
           rel="noreferrer"
           className="flex size-9 items-center justify-center rounded-full text-stone-300 hover:bg-white/10 hover:text-white"
@@ -210,7 +219,7 @@ export function YouTubePlayer({
         <div>
           {status === "fallback" ? (
             <iframe
-              src={embedUrl(video)}
+              src={embedUrl({ id: part.video.id, start: Math.floor(part.start) })}
               title={`YouTube video: ${title}`}
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
               allowFullScreen

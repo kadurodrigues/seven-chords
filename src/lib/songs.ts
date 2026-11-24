@@ -11,13 +11,7 @@ import { supabase } from "./supabase";
 export type Song = SongRow;
 export type SongFields = Pick<
   Song,
-  | "title"
-  | "artist"
-  | "key"
-  | "chart_capo"
-  | "content"
-  | "youtube_url"
-  | "audio_transpose"
+  "title" | "artist" | "key" | "chart_capo" | "content" | "audio_transpose"
 >;
 
 export const songsKey = ["songs"] as const;
@@ -48,9 +42,9 @@ export function useSaveSong() {
     }: {
       id?: string;
       /** Newer columns may be left out, so saving works before their migrations have run. */
-      fields: Omit<SongFields, "youtube_url" | "audio_transpose"> &
-        Partial<Pick<SongFields, "youtube_url" | "audio_transpose">> &
-        Partial<Pick<Song, "capo" | "audio_sync">>;
+      fields: Omit<SongFields, "audio_transpose"> &
+        Partial<Pick<SongFields, "audio_transpose">> &
+        Partial<Pick<Song, "capo" | "audio_sync" | "youtube_url" | "youtube_parts">>;
     }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)
