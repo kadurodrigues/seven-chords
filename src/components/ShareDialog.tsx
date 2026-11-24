@@ -113,7 +113,10 @@ function SharePeople<P extends Person>({
   /** Their name when their account is known, otherwise the email it went to. */
   const nameOf = (share: P) =>
     (share.recipient_id && fullNameOf(names?.get(share.recipient_id))) || share.email;
-  const has = (bandmate: Bandmate) => people.some((s) => s.recipient_id === bandmate.id);
+  const shareOf = (bandmate: Bandmate) => people.find((s) => s.recipient_id === bandmate.id);
+  // Bandmates who have it are marked in the bandmate list; the rest (shared by email
+  // with someone who isn't a bandmate, or has no account yet) are listed below it.
+  const others = people.filter((s) => !bandmates.some((b) => b.id === s.recipient_id));
 
   const shareWithBandmate = async (bandmate: Bandmate) => {
     setProblem(null);
@@ -215,9 +218,22 @@ function SharePeople<P extends Person>({
                   <span className="min-w-0 flex-1 truncate font-semibold">
                     {personName(bandmate)}
                   </span>
-                  {has(bandmate) ? (
-                    <span className="flex shrink-0 items-center gap-1 px-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                      <Check className="size-4" aria-hidden /> Has it
+                  {shareOf(bandmate) ? (
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span className="flex items-center gap-1 pl-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                        <Check className="size-4" aria-hidden /> Has it
+                      </span>
+                      {remove && (
+                        <button
+                          type="button"
+                          onClick={() => void stopSharing(shareOf(bandmate)!)}
+                          className="flex size-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
+                          aria-label={`Stop sharing with ${personName(bandmate)}`}
+                          title="Stop sharing"
+                        >
+                          <X className="size-4" aria-hidden />
+                        </button>
+                      )}
                     </span>
                   ) : (
                     <button
@@ -290,13 +306,13 @@ function SharePeople<P extends Person>({
           )
         )}
 
-        {remove && people.length > 0 && (
+        {remove && others.length > 0 && (
           <section className="mt-5">
             <h3 className="text-sm font-semibold text-stone-500 dark:text-stone-400">
               Shared with
             </h3>
             <ul className="mt-1">
-              {people.map((share) => (
+              {others.map((share) => (
                 <li key={share.id} className="-mr-2 flex items-center gap-3 py-1">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{nameOf(share)}</span>
