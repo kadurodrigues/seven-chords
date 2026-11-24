@@ -20,7 +20,8 @@ import { Avatar } from "./Avatar";
 /**
  * The avatar in the app header, opening the account menu: your profile (where the
  * password and signing out other devices are), bandmates, theme, and signing out.
- * A dot on the avatar asks for a name until one is set, and shows bandmate requests.
+ * A dot on the avatar asks for a name until one is set. (Requests and invitations are
+ * in the notifications bell beside it.)
  */
 export function AccountMenu() {
   const { user, profile, borrowedUntil, signOut } = useAuth();
@@ -59,7 +60,7 @@ export function AccountMenu() {
           className="relative flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
         >
           <Avatar src={profile?.avatarUrl} name={profile?.name} className="size-9 text-sm" />
-          {(profile?.needsName || requests > 0) && (
+          {profile?.needsName && (
             <span className="absolute top-0 right-0 size-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-stone-950" />
           )}
         </button>

@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
+import { AvatarGroup } from "@/components/AvatarGroup";
 import { SetlistDialog } from "@/components/SetlistDialog";
 import { SongPicker } from "@/components/SongPicker";
 import { HeaderActions, HeaderBack } from "@/components/AppHeader";
@@ -36,12 +37,19 @@ import {
   useRemoveFromSetlist,
   useSetEntryDetails,
   useSetlist,
+  useSetlists,
   type SetlistEntry,
 } from "@/lib/setlists";
 import { useOnline } from "@/hooks/useOnline";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
 import { saveSongAudio } from "@/lib/audio";
+import {
+  gigsOnSameDay,
+  useAnswerInvitation,
+  useGigInvitations,
+  useGigMembers,
+} from "@/lib/invitations";
 import { useMarkShareSeen, useRemoveShare, useShares } from "@/lib/shares";
 import { useSongs } from "@/lib/songs";
 
@@ -74,7 +82,11 @@ export function SetlistPage() {
   // A bandmate's setlist is view only; `shared` is their invite to it.
   const mine = setlist?.user_id === me;
   const shared = mine ? undefined : shares.data?.find((s) => s.setlist_id === id);
-  const sharedWith = mine ? (shares.data?.filter((s) => s.setlist_id === id).length ?? 0) : 0;
+  // How many bandmates said they're playing it.
+  const going = mine
+    ? (shares.data?.filter((s) => s.setlist_id === id && s.status === "accepted").length ?? 0)
+    : 0;
+  const members = useGigMembers(setlist ? id : undefined).data ?? [];
 
   // Opening it is what makes a shared setlist no longer new.
   const unseen = shared && !shared.seen_at ? shared.id : null;
@@ -97,16 +109,8 @@ export function SetlistPage() {
   if (!setlist)
     return (
       <main className="px-5 py-16 text-center text-stone-500">
-        {isPending ? (
-          "Loading…"
-        ) : (
-          <>
-            <p className="mb-4">This setlist doesn't exist, or it was deleted.</p>
-            <Link to="/" className="font-semibold text-amber-700 underline dark:text-amber-400">
-              Back to setlists
-            </Link>
-          </>
-        )}
+        <HeaderBack to="/" label="Setlists" />
+        {isPending ? "Loading…" : id ? <InvitationOrMissing setlistId={id} /> : null}
       </main>
     );
 
@@ -114,13 +118,15 @@ export function SetlistPage() {
   const when = gigWhen(setlist.gig_date);
   const error =
     add.error ?? remove.error ?? move.error ?? leave.error ?? archive.error ?? setDetails.error;
-  const owner = shared?.owner_name || "a bandmate";
+  // From their profile (as it is now), else the name copied when they invited you.
+  const ownerMember = members.find((m) => m.is_owner);
+  const owner = (ownerMember && fullNameOf(ownerMember)) || shared?.owner_name || "a bandmate";
 
   const leaveSetlist = async () => {
     if (!shared) return;
     const confirmed = await confirm({
       title: `Leave “${setlist.name}”?`,
-      message: `It's removed from your setlists. ${owner} can share it with you again.`,
+      message: `You're taken off the gig and it's removed from your setlists. ${owner} can invite you again.`,
       confirmLabel: "Leave setlist",
       destructive: true,
     });
@@ -177,13 +183,11 @@ export function SetlistPage() {
             type="button"
             onClick={() => setSharing(true)}
             className="flex min-h-11 items-center gap-2 rounded-full px-3.5 font-semibold text-stone-700 hover:bg-stone-100 active:bg-stone-200 dark:text-stone-200 dark:hover:bg-stone-800"
-            title="Share with bandmates"
+            title="Invite bandmates to this gig"
           >
             <UserPlus className="size-5 text-amber-600 dark:text-amber-400" aria-hidden />
-            Share
-            {sharedWith > 0 && (
-              <span className="font-normal text-stone-400 tabular-nums">{sharedWith}</span>
-            )}
+            Invite
+            {going > 0 && <span className="font-normal text-stone-400 tabular-nums">{going}</span>}
           </button>
         </HeaderActions>
       )}
@@ -230,8 +234,23 @@ export function SetlistPage() {
             {when}
           </span>
         </p>
+        {members.length > 1 &&
+          (mine && isUpcoming(setlist) ? (
+            <button
+              type="button"
+              onClick={() => setSharing(true)}
+              className="-mx-2 mt-3 flex max-w-full rounded-full px-2 py-1 hover:bg-stone-100 dark:hover:bg-stone-800"
+              title="Who's invited"
+            >
+              <AvatarGroup members={members} />
+            </button>
+          ) : (
+            <div className="mt-3">
+              <AvatarGroup members={members} />
+            </div>
+          ))}
         {!mine && (
-          <p className="mt-3 text-stone-500 dark:text-stone-400">Shared by {owner}, view only</p>
+          <p className="mt-3 text-stone-500 dark:text-stone-400">Invited by {owner}, view only</p>
         )}
         {setlist.notes && (
           <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 whitespace-pre-wrap text-stone-700 dark:bg-amber-500/10 dark:text-stone-200">
@@ -240,8 +259,8 @@ export function SetlistPage() {
         )}
         {shareProblems.length > 0 && (
           <p className="mt-3 text-red-600 dark:text-red-400" role="alert">
-            The setlist is saved, but it couldn't be shared with everyone: {shareProblems.join(" ")}{" "}
-            Try again with Share.
+            The setlist is saved, but not everyone could be invited: {shareProblems.join(" ")} Try
+            again with Invite.
           </p>
         )}
       </header>
@@ -454,3 +473,82 @@ function StartTile({
 }
 
 /** Rename, move to another date, or delete the setlist. */
+
+function fullNameOf(member: { first_name: string; last_name: string }): string {
+  return [member.first_name, member.last_name].filter(Boolean).join(" ");
+}
+
+/**
+ * A setlist you can't open: either you're invited and haven't answered (so it asks
+ * you here, with the gig's name and date), or it doesn't exist.
+ */
+function InvitationOrMissing({ setlistId }: { setlistId: string }) {
+  const invitations = useGigInvitations();
+  const setlists = useSetlists().data;
+  const answer = useAnswerInvitation();
+  const navigate = useNavigate();
+  const invitation = invitations.data?.find((i) => i.setlist_id === setlistId);
+
+  if (invitations.isPending) return <>Loading…</>;
+  if (!invitation)
+    return (
+      <>
+        <p className="mb-4">This setlist doesn't exist, or it was deleted.</p>
+        <Link to="/" className="font-semibold text-amber-700 underline dark:text-amber-400">
+          Back to setlists
+        </Link>
+      </>
+    );
+
+  const clashes = gigsOnSameDay(invitation, setlists);
+  return (
+    <div className="mx-auto max-w-sm text-stone-700 dark:text-stone-200">
+      <p>
+        <strong>{invitation.owner_name || "A bandmate"}</strong> invited you to play
+      </p>
+      <h1 className="mt-2 text-3xl font-bold">{invitation.name}</h1>
+      <p className="mt-1 text-lg text-stone-500 dark:text-stone-400">
+        {parseGigDate(invitation.gig_date).toLocaleDateString(undefined, {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })}
+      </p>
+      {clashes.length > 0 && (
+        <p className="mt-3 font-semibold text-amber-800 dark:text-amber-300">
+          You're already on {clashes.map((s) => `“${s.name}”`).join(" and ")} that day.
+        </p>
+      )}
+      <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">
+        Accept to open the setlist and its songs.
+      </p>
+      {answer.error && (
+        <p className="mt-3 text-red-600 dark:text-red-400">{answer.error.message}</p>
+      )}
+      <div className="mt-6 flex justify-center gap-2">
+        <button
+          type="button"
+          className={secondaryButton}
+          disabled={answer.isPending}
+          onClick={() =>
+            answer.mutate(
+              { invitation, answer: "declined" },
+              { onSuccess: () => navigate("/", { replace: true }) },
+            )
+          }
+        >
+          Decline
+        </button>
+        <button
+          type="button"
+          className={primaryButton}
+          disabled={answer.isPending}
+          onClick={() => answer.mutate({ invitation, answer: "accepted" })}
+        >
+          Accept
+        </button>
+      </div>
+    </div>
+  );
+}

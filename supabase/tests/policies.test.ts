@@ -236,6 +236,20 @@ describe("sharing a setlist", () => {
       ).rejects.toThrow(/row-level security/);
   });
 
+  test("until they accept, the bandmate sees the invite and nothing else", async () => {
+    expect(await rows(B, "select status from public.setlist_shares")).toEqual([
+      { status: "pending" },
+    ]);
+    expect(await rows(B, "select name from public.setlists where user_id = $1", [A])).toEqual([]);
+    expect(
+      await rows(B, "select song_id from public.setlist_songs where user_id = $1", [A]),
+    ).toEqual([]);
+    expect(await rows(B, "select title from public.songs where user_id = $1", [A])).toEqual([]);
+    await as(B, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      GIG,
+    ]);
+  });
+
   test("the bandmate reads the setlist, its order and its songs, and nothing else", async () => {
     expect(await rows(B, "select owner_name, seen_at from public.setlist_shares")).toEqual([
       { owner_name: "Ana", seen_at: null },
@@ -449,6 +463,9 @@ describe("song audio", () => {
       "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
       [GIG],
     );
+    await as(B, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      GIG,
+    ]);
     expect(await visible(B)).toEqual([{ name: path(A, SONG) }]);
     expect(await visible(C)).toEqual([]);
     await as(B, "delete from storage.objects");
@@ -710,6 +727,9 @@ describe("setlist notes", () => {
       "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
       [NOTED],
     );
+    await as(B, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      NOTED,
+    ]);
   });
 
   test("a bandmate reads the notes but can't change them", async () => {
@@ -753,6 +773,9 @@ describe("singer per setlist entry", () => {
       "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
       [GIG],
     );
+    await as(B, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      GIG,
+    ]);
   });
 
   test("songs have no singer of their own any more", async () => {
@@ -878,6 +901,9 @@ describe("intro per setlist entry", () => {
       "insert into public.setlist_shares (setlist_id, email) values ($1, 'band@example.com')",
       [GIG],
     );
+    await as(B, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      GIG,
+    ]);
   });
 
   test("songs have no intro of their own any more", async () => {
@@ -1121,6 +1147,114 @@ describe("bandmates", () => {
       /permission denied/,
     );
     await expect(as(C, "select public.make_bandmates($1, $2)", [C, E])).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+});
+
+describe("gig invitations", () => {
+  const F = "00000000-0000-0000-0000-0000000000f1";
+  const G = "00000000-0000-0000-0000-0000000000f2";
+  const GIG = "ffffffff-1111-0000-0000-000000000001";
+  const PAST = "ffffffff-1111-0000-0000-000000000002";
+  const invitations = async (user: string) =>
+    (await as(user, "select name, gig_date::text, owner_name from public.my_gig_invitations()"))
+      .rows;
+  const members = async (user: string) =>
+    (await as(user, "select first_name, is_owner from public.gig_members($1)", [GIG])).rows;
+  const answer = (user: string, status: string) =>
+    as(user, "update public.setlist_shares set status = $2 where setlist_id = $1", [GIG, status]);
+
+  beforeAll(async () => {
+    EMAILS[F] = "fred@example.com";
+    EMAILS[G] = "gil@example.com";
+    await db.query(
+      "insert into auth.users values ($1, $2, 'fred@example.com', now()), ($3, $4, 'gil@example.com', now())",
+      [F, { first_name: "Fred" }, G, { first_name: "Gil" }],
+    );
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Rock Gig', '2099-06-06')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Long ago', '2000-01-01')",
+      [PAST],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email, owner_name) values ($1, 'fred@example.com', 'Old name'), ($1, 'gil@example.com', '')",
+      [GIG],
+    );
+    // As if invited back when the gig was ahead.
+    await db.query(
+      "insert into public.setlist_shares (setlist_id, owner_id, email) values ($1, $2, 'fred@example.com')",
+      [PAST, A],
+    );
+  });
+
+  test("the invited see the gig's name, date and who invited them, from the profile", async () => {
+    expect(await invitations(F)).toEqual([
+      { name: "Rock Gig", gig_date: "2099-06-06", owner_name: "Ana Maria Silva" },
+    ]);
+    expect(await invitations(C)).toEqual([]);
+    expect(await members(F)).toEqual([]);
+  });
+
+  test("only the person invited answers; the owner can't accept for them", async () => {
+    await expect(answer(A, "accepted")).rejects.toThrow(/Only the person invited/);
+    await expect(
+      as(C, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [GIG]),
+    ).resolves.toBeDefined();
+    expect(
+      (await as(A, "select status from public.setlist_shares where setlist_id = $1", [GIG])).rows,
+    ).toEqual([{ status: "pending" }, { status: "pending" }]);
+  });
+
+  test("accepting opens the setlist and lists them on the gig", async () => {
+    await answer(F, "accepted");
+    expect(await invitations(F)).toEqual([]);
+    expect((await as(F, "select name from public.setlists where id = $1", [GIG])).rows).toEqual([
+      { name: "Rock Gig" },
+    ]);
+    const shares = await as(
+      A,
+      "select responded_at is not null as answered from public.setlist_shares where email = 'fred@example.com' and setlist_id = $1",
+      [GIG],
+    );
+    expect(shares.rows).toEqual([{ answered: true }]);
+    expect(await members(F)).toEqual([
+      { first_name: "Ana", is_owner: true },
+      { first_name: "Fred", is_owner: false },
+    ]);
+    expect(await members(A)).toEqual(await members(F));
+  });
+
+  test("declining hides the gig, and the owner sees who declined", async () => {
+    await answer(G, "declined");
+    expect(await invitations(G)).toEqual([]);
+    expect((await as(G, "select 1 from public.setlists where id = $1", [GIG])).rows).toEqual([]);
+    expect(await members(G)).toEqual([]);
+    expect(
+      (await as(A, "select status from public.setlist_shares where email = 'gil@example.com'"))
+        .rows,
+    ).toEqual([{ status: "declined" }]);
+  });
+
+  test("an answer never goes back to pending", async () => {
+    await expect(answer(G, "pending")).rejects.toThrow(/back to pending/);
+  });
+
+  test("past gigs don't ask any more", async () => {
+    expect((await invitations(F)).map((i) => i.name)).not.toContain("Long ago");
+  });
+
+  test("signed-out visitors can't ask", async () => {
+    await expect(as(null, "select * from public.my_gig_invitations()")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(null, "select * from public.gig_members($1)", [GIG])).rejects.toThrow(
       /permission denied/,
     );
   });

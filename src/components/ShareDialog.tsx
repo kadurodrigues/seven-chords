@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { Check, CircleCheck, Clock, UsersRound, X } from "lucide-react";
+import { Ban, Check, CircleCheck, Clock, UsersRound, X } from "lucide-react";
 import { Link } from "react-router";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -21,25 +21,59 @@ import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
 import { field, iconButton, primaryButton } from "./ui";
 
-/** Who a setlist is shared with: add a bandmate by email, or take someone off. */
+/**
+ * Who's invited to a gig (a setlist): invite a bandmate by name or anyone by email,
+ * see who's going, still to answer or declined, and take someone off.
+ */
 export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: () => void }) {
   const shares = useShares();
   const invite = useInvite();
   const remove = useRemoveShare();
+  const inviteEmail = (email: string, ownerName: string) =>
+    invite.mutateAsync({ setlistId: setlist.id, email, ownerName });
   return (
     <SharePeople
       name={setlist.name}
       noun="setlist"
-      intro="Bandmates you share it with can open and play it on their own devices, but not change it."
+      words={INVITE}
+      intro="They can accept or decline. Once they accept, they can open and play it on their own devices, but not change it."
       people={shares.data?.filter((s) => s.setlist_id === setlist.id) ?? []}
-      invite={(email, ownerName) => invite.mutateAsync({ setlistId: setlist.id, email, ownerName })}
+      invite={inviteEmail}
       inviting={invite.isPending}
       remove={(share) => remove.mutate({ share, leaving: false })}
+      // Declined: a fresh invitation, to answer again.
+      reinvite={async (share, ownerName) => {
+        await remove.mutateAsync({ share, leaving: false });
+        await inviteEmail(share.email, ownerName);
+      }}
       error={invite.error?.message ?? remove.error?.message}
       onClose={onClose}
     />
   );
 }
+
+interface Words {
+  title: string;
+  verb: string;
+  doing: string;
+  done: string;
+  stop: string;
+}
+
+const SHARE: Words = {
+  title: "Share",
+  verb: "Share",
+  doing: "Sharing…",
+  done: "Shared with",
+  stop: "Stop sharing",
+};
+const INVITE: Words = {
+  title: "Invite to",
+  verb: "Invite",
+  doing: "Inviting…",
+  done: "Invited",
+  stop: "Take off the gig",
+};
 
 /**
  * Shares a single song, outside any setlist. Send only: once shared, it stays
@@ -52,6 +86,7 @@ export function SongShareDialog({ song, onClose }: { song: Song; onClose: () => 
     <SharePeople
       name={song.title}
       noun="song"
+      words={SHARE}
       intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it. Once shared, it stays shared."
       // Only to say "already has this song", never shown.
       people={shares.data?.filter((s) => s.song_id === song.id) ?? []}
@@ -73,27 +108,53 @@ interface Person {
   /** The account behind the email, once there is one: shows their name. */
   recipient_id: string | null;
   seen_at: string | null;
+  /** For invitations: their answer. */
+  status?: "pending" | "accepted" | "declined";
+}
+
+/** Where someone stands, in a word: "Going", "Invited", "Declined", or "Has it". */
+function Standing({ person, compact }: { person: Person; compact?: boolean }) {
+  const [Icon, label, tone] =
+    person.status === "pending"
+      ? [
+          Clock,
+          compact ? "Invited" : "Invited, hasn't answered",
+          "text-stone-500 dark:text-stone-400",
+        ]
+      : person.status === "declined"
+        ? [Ban, "Declined", "text-red-600 dark:text-red-400"]
+        : [Check, person.status ? "Going" : "Has it", "text-emerald-700 dark:text-emerald-400"];
+  return (
+    <span className={`flex items-center gap-1 text-sm font-semibold ${tone}`}>
+      <Icon className="size-4 shrink-0" aria-hidden /> {label}
+    </span>
+  );
 }
 
 function SharePeople<P extends Person>({
   name,
   noun,
+  words,
   intro,
   people,
   invite,
   inviting,
   remove,
+  reinvite,
   error: failure,
   onClose,
 }: {
   name: string;
   noun: "setlist" | "song";
+  words: Words;
   intro: string;
   people: P[];
   invite: (email: string, ownerName: string) => Promise<unknown>;
   inviting: boolean;
   /** Lists who has it, each with Remove. Left out, the dialog only sends. */
   remove?: (person: P) => void;
+  /** Asks again someone who declined. */
+  reinvite?: (person: P, ownerName: string) => Promise<unknown>;
   error?: string;
   onClose: () => void;
 }) {
@@ -123,10 +184,12 @@ function SharePeople<P extends Person>({
     setSharedWith(null);
     setSharing(bandmate.id);
     try {
-      await invite(await bandmateEmail(bandmate.id), ownerName);
+      const declined = shareOf(bandmate);
+      if (declined && reinvite) await reinvite(declined, ownerName);
+      else await invite(await bandmateEmail(bandmate.id), ownerName);
       setSharedWith(personName(bandmate));
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : "Couldn't share it.");
+      setProblem(e instanceof Error ? e.message : `Couldn't ${words.verb.toLowerCase()} them.`);
     } finally {
       setSharing(null);
       refresh();
@@ -154,9 +217,9 @@ function SharePeople<P extends Person>({
 
   const stopSharing = async (share: P) => {
     const confirmed = await confirm({
-      title: `Stop sharing with ${nameOf(share)}?`,
-      message: `They won't see “${name}” anymore. You can share it with them again later.`,
-      confirmLabel: "Stop sharing",
+      title: `${words.stop} for ${nameOf(share)}?`,
+      message: `They won't see “${name}” anymore. You can ${words.verb.toLowerCase()} them again later.`,
+      confirmLabel: words.stop,
       destructive: true,
     });
     if (!confirmed) return;
@@ -188,7 +251,7 @@ function SharePeople<P extends Person>({
       >
         <div className="-mt-1 -mr-2 flex items-start gap-2">
           <h2 id="share-title" className="min-w-0 flex-1 pt-1 text-lg font-bold">
-            Share “{name}”
+            {words.title} “{name}”
           </h2>
           <button
             type="button"
@@ -218,32 +281,37 @@ function SharePeople<P extends Person>({
                   <span className="min-w-0 flex-1 truncate font-semibold">
                     {personName(bandmate)}
                   </span>
-                  {shareOf(bandmate) ? (
-                    <span className="flex shrink-0 items-center gap-1">
-                      <span className="flex items-center gap-1 pl-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-                        <Check className="size-4" aria-hidden /> Has it
-                      </span>
+                  {shareOf(bandmate) && !(shareOf(bandmate)?.status === "declined" && reinvite) ? (
+                    <span className="flex shrink-0 items-center gap-1 pl-3">
+                      <Standing person={shareOf(bandmate)!} compact />
                       {remove && (
                         <button
                           type="button"
                           onClick={() => void stopSharing(shareOf(bandmate)!)}
                           className="flex size-9 items-center justify-center rounded-full text-stone-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
-                          aria-label={`Stop sharing with ${personName(bandmate)}`}
-                          title="Stop sharing"
+                          aria-label={`${words.stop} for ${personName(bandmate)}`}
+                          title={words.stop}
                         >
                           <X className="size-4" aria-hidden />
                         </button>
                       )}
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => void shareWithBandmate(bandmate)}
-                      disabled={sharing !== null}
-                      className="min-h-9 shrink-0 rounded-full bg-amber-500 px-3 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-60"
-                    >
-                      {sharing === bandmate.id ? "Sharing…" : "Share"}
-                    </button>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {shareOf(bandmate) && <Standing person={shareOf(bandmate)!} compact />}
+                      <button
+                        type="button"
+                        onClick={() => void shareWithBandmate(bandmate)}
+                        disabled={sharing !== null}
+                        className="min-h-9 shrink-0 rounded-full bg-amber-500 px-3 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-60"
+                      >
+                        {sharing === bandmate.id
+                          ? words.doing
+                          : shareOf(bandmate)
+                            ? "Ask again"
+                            : words.verb}
+                      </button>
+                    </span>
                   )}
                 </li>
               ))}
@@ -259,7 +327,7 @@ function SharePeople<P extends Person>({
               >
                 Add bandmates
               </Link>{" "}
-              to share by picking their name.
+              to {words.verb.toLowerCase()} them by picking their name.
             </span>
           </p>
         )}
@@ -289,7 +357,7 @@ function SharePeople<P extends Person>({
             />
           </label>
           <button type="submit" className={primaryButton} disabled={inviting}>
-            {inviting ? "Sharing…" : "Share"}
+            {inviting && !sharing ? words.doing : words.verb}
           </button>
         </form>
         {error ? (
@@ -301,7 +369,9 @@ function SharePeople<P extends Person>({
               className="mt-2 flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400"
             >
               <CircleCheck className="size-4 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">Shared with {sharedWith}</span>
+              <span className="min-w-0 truncate">
+                {words.done} {sharedWith}
+              </span>
             </p>
           )
         )}
@@ -309,24 +379,28 @@ function SharePeople<P extends Person>({
         {remove && others.length > 0 && (
           <section className="mt-5">
             <h3 className="text-sm font-semibold text-stone-500 dark:text-stone-400">
-              Shared with
+              {noun === "setlist" ? "Invited by email" : "Shared with"}
             </h3>
             <ul className="mt-1">
               {others.map((share) => (
                 <li key={share.id} className="-mr-2 flex items-center gap-3 py-1">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{nameOf(share)}</span>
-                    <span className="flex items-center gap-1 text-sm text-stone-500 dark:text-stone-400">
-                      {share.seen_at ? (
-                        <>
-                          <Check className="size-3.5" aria-hidden /> Opened it
-                        </>
-                      ) : (
-                        <>
-                          <Clock className="size-3.5" aria-hidden /> Hasn't opened it yet
-                        </>
-                      )}
-                    </span>
+                    {share.status ? (
+                      <Standing person={share} />
+                    ) : (
+                      <span className="flex items-center gap-1 text-sm text-stone-500 dark:text-stone-400">
+                        {share.seen_at ? (
+                          <>
+                            <Check className="size-3.5" aria-hidden /> Opened it
+                          </>
+                        ) : (
+                          <>
+                            <Clock className="size-3.5" aria-hidden /> Hasn't opened it yet
+                          </>
+                        )}
+                      </span>
+                    )}
                   </span>
                   <button
                     type="button"

@@ -46,7 +46,9 @@ export function SetlistList() {
   const shareFor = (id: string) =>
     shares.data?.find((s) => s.setlist_id === id && s.owner_id !== me);
   const songCount = (id: string) => entries.data?.filter((e) => e.setlist_id === id).length ?? 0;
-  const sharedCount = (id: string) => shares.data?.filter((s) => s.setlist_id === id).length ?? 0;
+  // How many bandmates said they're playing it.
+  const sharedCount = (id: string) =>
+    shares.data?.filter((s) => s.setlist_id === id && s.status === "accepted").length ?? 0;
   const share = { onShare: setSharing, sharedCount };
   const archiveAction = (label: "Archive" | "Unarchive") => (setlist: Setlist) =>
     archive.mutate({ id: setlist.id, archived: label === "Archive" });
@@ -77,7 +79,7 @@ export function SetlistList() {
       ) : (
         <>
           <Group
-            title="Shared with me"
+            title="Invited to"
             setlists={sharedWithMe}
             songCount={songCount}
             shareFor={shareFor}
@@ -140,7 +142,7 @@ function Group({
   };
   /** For setlists shared with you: who shared it, and whether it's new. */
   shareFor?: (id: string) => Share | undefined;
-  /** For your own setlists: opens the share dialog, with how many have it. */
+  /** For your own setlists: opens the invite dialog, with how many are playing. */
   onShare?: (setlist: Setlist) => void;
   sharedCount?: (id: string) => number;
 }) {
@@ -187,7 +189,7 @@ function Group({
                   <span className="block truncate text-stone-500 dark:text-stone-400">
                     {when === "Played" ? formatGigDate(setlist.gig_date) : when},{" "}
                     {count === 1 ? "1 song" : `${count} songs`}
-                    {shareFor && `, from ${share?.owner_name || "a bandmate"}`}
+                    {shareFor && `, by ${share?.owner_name || "a bandmate"}`}
                   </span>
                 </span>
               </Link>
@@ -221,7 +223,7 @@ function Group({
   );
 }
 
-/** Opens the share dialog from the list; shows how many bandmates have the setlist. */
+/** Opens the invite dialog from the list; shows how many bandmates are playing. */
 function SharedButton({
   count,
   name,
@@ -236,8 +238,8 @@ function SharedButton({
       type="button"
       onClick={onClick}
       className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 active:bg-stone-200 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
-      aria-label={count > 0 ? `Share ${name}, shared with ${count}` : `Share ${name}`}
-      title="Share with bandmates"
+      aria-label={count > 0 ? `Invite to ${name}, ${count} playing` : `Invite to ${name}`}
+      title="Invite bandmates"
     >
       <UserPlus className="size-5" aria-hidden />
       {count > 0 && <span className="text-sm font-semibold tabular-nums">{count}</span>}
