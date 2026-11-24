@@ -218,7 +218,8 @@ export function SetlistPage() {
                 <UserPlus className="size-5" aria-hidden />
               </button>
             )}
-            {!mine && (
+            {/* A played gig stays, to look back at what was played. */}
+            {!mine && isUpcoming(setlist) && (
               <button
                 type="button"
                 onClick={leaveSetlist}

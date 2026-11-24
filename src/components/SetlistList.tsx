@@ -13,6 +13,8 @@ import {
   type Setlist,
 } from "@/lib/setlists";
 import { useUserId } from "@/hooks/useOwned";
+import { usePeople } from "@/lib/bandmates";
+import { fullName } from "@/lib/profiles";
 import { useShares, type Share } from "@/lib/shares";
 
 import { SetlistDialog } from "./SetlistDialog";
@@ -36,15 +38,20 @@ export function SetlistList() {
   const current = all.filter((s) => !s.archived_at);
   const own = current.filter((s) => s.user_id === me);
   const upcoming = own.filter((s) => s.gig_date >= today).reverse();
-  const past = own.filter((s) => s.gig_date < today);
-  // Bandmates' setlists: upcoming gigs soonest first, then past ones.
+  // Gigs bandmates invited you to that are still ahead, soonest first. Once played
+  // they join your own in Past, to look back at what was played.
   const others = current.filter((s) => s.user_id !== me);
-  const sharedWithMe = [
-    ...others.filter((s) => s.gig_date >= today).reverse(),
-    ...others.filter((s) => s.gig_date < today),
-  ];
-  const shareFor = (id: string) =>
-    shares.data?.find((s) => s.setlist_id === id && s.owner_id !== me);
+  const sharedWithMe = others.filter((s) => s.gig_date >= today).reverse();
+  const past = current.filter((s) => s.gig_date < today);
+  const people = usePeople().data;
+  // A bandmate's setlist: their invitation, with their name as their profile has it now.
+  const shareFor = (id: string) => {
+    const setlist = all.find((s) => s.id === id);
+    if (!setlist || setlist.user_id === me) return undefined;
+    const share = shares.data?.find((s) => s.setlist_id === id && s.owner_id !== me);
+    const name = fullName(people?.get(setlist.user_id));
+    return share && name ? { ...share, owner_name: name } : share;
+  };
   const songCount = (id: string) => entries.data?.filter((e) => e.setlist_id === id).length ?? 0;
   // How many bandmates said they're playing it.
   const sharedCount = (id: string) =>
@@ -90,7 +97,12 @@ export function SetlistList() {
             title="Past"
             setlists={past}
             songCount={songCount}
-            action={{ label: "Archive", onClick: archiveAction("Archive") }}
+            shareFor={shareFor}
+            action={{
+              label: "Archive",
+              onClick: archiveAction("Archive"),
+              only: (setlist) => setlist.user_id === me,
+            }}
           />
           {archived.length > 0 && (
             <details className="group mb-6">
@@ -105,9 +117,7 @@ export function SetlistList() {
                 title=""
                 setlists={archived}
                 songCount={songCount}
-                shareFor={(id) =>
-                  archived.find((s) => s.id === id)?.user_id === me ? undefined : shareFor(id)
-                }
+                shareFor={shareFor}
                 action={{
                   label: "Unarchive",
                   onClick: archiveAction("Unarchive"),
@@ -189,7 +199,7 @@ function Group({
                   <span className="block truncate text-stone-500 dark:text-stone-400">
                     {when === "Played" ? formatGigDate(setlist.gig_date) : when},{" "}
                     {count === 1 ? "1 song" : `${count} songs`}
-                    {shareFor && `, by ${share?.owner_name || "a bandmate"}`}
+                    {share && `, by ${share.owner_name || "a bandmate"}`}
                   </span>
                 </span>
               </Link>
