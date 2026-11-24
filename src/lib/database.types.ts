@@ -169,6 +169,17 @@ export type BandmateRow = {
   accepted_at: string | null;
 };
 
+/** A note for a gig's owner that someone who accepted left; dismissed by deleting. */
+export type GigDepartureRow = {
+  id: string;
+  setlist_id: string;
+  owner_id: string;
+  /** Who left; null once their account is gone. */
+  user_id: string | null;
+  person_name: string;
+  created_at: string;
+};
+
 /** What finding people by name returns: what a profile shows, never an email. */
 export type PersonResult = Pick<ProfileRow, "id" | "first_name" | "last_name" | "avatar_url">;
 
@@ -181,6 +192,18 @@ export type GigInvitation = {
   owner_id: string;
   owner_name: string;
   owner_avatar: string;
+  created_at: string;
+};
+
+/** A bandmate who accepted one of your gigs and then left it (my_gig_departures). */
+export type GigDeparture = {
+  id: string;
+  setlist_id: string;
+  name: string;
+  gig_date: string;
+  user_id: string | null;
+  person_name: string;
+  person_avatar: string;
   created_at: string;
 };
 
@@ -234,6 +257,7 @@ export type Database = {
       song_folder_items: Table<SongFolderItemRow, "user_id">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
       bandmates: Table<BandmateRow, "requester_id" | "status" | "accepted_at">;
+      gig_departures: Table<GigDepartureRow, "user_id" | "person_name">;
       profiles: Table<ProfileRow, "first_name" | "last_name" | "avatar_url">;
       stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;
     };
@@ -243,6 +267,7 @@ export type Database = {
       bandmate_email: { Args: { bandmate: string }; Returns: string | null };
       my_gig_invitations: { Args: Record<PropertyKey, never>; Returns: GigInvitation[] };
       gig_members: { Args: { setlist: string }; Returns: GigMember[] };
+      my_gig_departures: { Args: Record<PropertyKey, never>; Returns: GigDeparture[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

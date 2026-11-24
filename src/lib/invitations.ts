@@ -1,18 +1,20 @@
 // Gig invitations: a setlist shared with you opens once you accept it. Until then
 // my_gig_invitations() gives just enough to decide: the gig's name and date, and
 // who invited you. gig_members() lists who's playing a gig (owner and everyone who
-// accepted). Before the gig_invitations migration has run these fail, and there's
+// accepted). my_gig_departures() tells an owner who left one of their gigs after
+// accepting. Before the gig_invitations migration has run these fail, and there's
 // simply nothing to show.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import type { GigInvitation } from "./database.types";
+import type { GigDeparture, GigInvitation } from "./database.types";
 import { entriesKey, setlistsKey, type Setlist } from "./setlists";
 import { sharesKey } from "./shares";
 import { songsKey } from "./songs";
 import { supabase } from "./supabase";
 
 export const invitationsKey = ["gig_invitations"] as const;
+export const departuresKey = ["gig_departures"] as const;
 export const gigMembersKey = (setlistId: string) => ["gig_members", setlistId] as const;
 
 export function useGigInvitations() {
@@ -25,6 +27,35 @@ export function useGigInvitations() {
     },
     // Invitations arrive while the app is open; look now and then.
     refetchInterval: 60_000,
+  });
+}
+
+/** Bandmates who left one of your gigs after accepting, newest first. */
+export function useGigDepartures() {
+  return useQuery({
+    queryKey: departuresKey,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("my_gig_departures");
+      if (error) throw error;
+      return data;
+    },
+    refetchInterval: 60_000,
+  });
+}
+
+/** Clears a "left the gig" note. */
+export function useDismissDeparture() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (departure: GigDeparture) => {
+      const { error } = await supabase.from("gig_departures").delete().eq("id", departure.id);
+      if (error) throw new Error(`Couldn't dismiss it: ${error.message}`);
+    },
+    onMutate: (departure) =>
+      queryClient.setQueryData<GigDeparture[]>(departuresKey, (list = []) =>
+        list.filter((d) => d.id !== departure.id),
+      ),
+    onError: () => queryClient.invalidateQueries({ queryKey: departuresKey }),
   });
 }
 

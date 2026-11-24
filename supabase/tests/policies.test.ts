@@ -1258,4 +1258,33 @@ describe("gig invitations", () => {
       /permission denied/,
     );
   });
+
+  test("when someone who accepted leaves, the owner hears about it", async () => {
+    const departures = async (user: string) =>
+      (await as(user, "select name, person_name from public.my_gig_departures()")).rows;
+    // Leaving an invitation never accepted (Gil declined) tells no one.
+    await as(G, "delete from public.setlist_shares where setlist_id = $1", [GIG]);
+    expect(await departures(A)).toEqual([]);
+
+    await as(F, "delete from public.setlist_shares where setlist_id = $1", [GIG]);
+    expect(await departures(A)).toEqual([{ name: "Rock Gig", person_name: "Fred" }]);
+    expect(await departures(F)).toEqual([]);
+    expect((await as(C, "select * from public.gig_departures")).rows).toEqual([]);
+    await expect(
+      as(F, "insert into public.gig_departures (setlist_id, owner_id) values ($1, $2)", [GIG, A]),
+    ).rejects.toThrow(/permission denied/);
+
+    // The owner taking an accepted bandmate off isn't news to the owner.
+    await as(A, "insert into public.setlist_shares (setlist_id, email) values ($1, $2)", [
+      GIG,
+      "gil@example.com",
+    ]);
+    await answer(G, "accepted");
+    await as(A, "delete from public.setlist_shares where setlist_id = $1", [GIG]);
+    expect(await departures(A)).toHaveLength(1);
+
+    // Dismissing clears it.
+    await as(A, "delete from public.gig_departures");
+    expect(await departures(A)).toEqual([]);
+  });
 });
