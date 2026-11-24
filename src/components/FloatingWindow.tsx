@@ -46,6 +46,7 @@ export function FloatingWindow({
   collapsedContent,
   collapsedWidth,
   open = true,
+  attached,
   children,
 }: {
   storageKey: string;
@@ -72,6 +73,11 @@ export function FloatingWindow({
    * drives the song toolbar after its sync marks are saved).
    */
   open?: boolean;
+  /**
+   * A card of its own just below the window, moving with it (e.g. the controls for
+   * marking lines). Shown collapsed or not.
+   */
+  attached?: ReactNode;
   /** Told whether it's being dragged, so content can stop catching the pointer. */
   children: (dragging: boolean) => ReactNode;
 }) {
@@ -137,7 +143,13 @@ export function FloatingWindow({
   useEffect(() => {
     const onResize = () => latest.current && moveTo(clamp(latest.current));
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    // Growing (e.g. the attached card appearing) mustn't push it off the screen.
+    const observer = new ResizeObserver(onResize);
+    observer.observe(ref.current!);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      observer.disconnect();
+    };
   }, [clamp, moveTo]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -167,11 +179,7 @@ export function FloatingWindow({
       role="dialog"
       aria-label={label}
       aria-hidden={!open}
-      className={`fixed z-40 overflow-hidden rounded-2xl shadow-2xl ring-1 ${
-        dark
-          ? "bg-stone-900 text-white ring-black/10"
-          : "bg-white text-stone-900 ring-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:ring-stone-700"
-      }`}
+      className="fixed z-40 flex flex-col gap-2"
       style={{
         width: `min(${collapsed && collapsedWidth ? collapsedWidth : width}px, calc(100vw - ${MARGIN * 2}px))`,
         ...(position ? { left: position.x, top: position.y } : { left: -9999, top: -9999 }),
@@ -180,49 +188,62 @@ export function FloatingWindow({
       }}
     >
       <div
-        className={`flex ${collapsed ? "h-14" : "h-11"} touch-none items-center gap-1 pr-1 pl-3 select-none ${
-          dragging ? "cursor-grabbing" : "cursor-grab"
+        className={`overflow-hidden rounded-2xl shadow-2xl ring-1 ${
+          dark
+            ? "bg-stone-900 text-white ring-black/10"
+            : "bg-white text-stone-900 ring-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:ring-stone-700"
         }`}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        title="Drag to move"
       >
-        <GripHorizontal className="size-5 shrink-0 text-stone-400" aria-hidden />
-        {collapsed ? (
-          <div className="flex min-w-0 flex-1 items-center">{collapsedContent}</div>
-        ) : (
-          <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{title}</span>
-        )}
-        {!collapsed && actions}
-        {onCollapsedChange && (
+        <div
+          className={`flex ${collapsed ? "h-14" : "h-11"} touch-none items-center gap-1 pr-1 pl-3 select-none ${
+            dragging ? "cursor-grabbing" : "cursor-grab"
+          }`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          title="Drag to move"
+        >
+          <GripHorizontal className="size-5 shrink-0 text-stone-400" aria-hidden />
+          {collapsed ? (
+            <div className="flex min-w-0 flex-1 items-center">{collapsedContent}</div>
+          ) : (
+            <span className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{title}</span>
+          )}
+          {!collapsed && actions}
+          {onCollapsedChange && (
+            <button
+              type="button"
+              onClick={() => setCollapsed(!collapsed)}
+              className={`flex size-9 shrink-0 items-center justify-center rounded-full ${barButton}`}
+              aria-label={collapsed ? "Expand" : "Collapse to a bar"}
+              aria-expanded={!collapsed}
+              title={collapsed ? "Expand" : "Collapse"}
+            >
+              {collapsed ? (
+                <ChevronUp className="size-5" aria-hidden />
+              ) : (
+                <ChevronDown className="size-5" aria-hidden />
+              )}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={onClose}
             className={`flex size-9 shrink-0 items-center justify-center rounded-full ${barButton}`}
-            aria-label={collapsed ? "Expand" : "Collapse to a bar"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expand" : "Collapse"}
+            aria-label={closeLabel}
+            title="Close"
           >
-            {collapsed ? (
-              <ChevronUp className="size-5" aria-hidden />
-            ) : (
-              <ChevronDown className="size-5" aria-hidden />
-            )}
+            <X className="size-5" aria-hidden />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          className={`flex size-9 shrink-0 items-center justify-center rounded-full ${barButton}`}
-          aria-label={closeLabel}
-          title="Close"
-        >
-          <X className="size-5" aria-hidden />
-        </button>
+        </div>
+        {!collapsed && children(dragging)}
       </div>
-      {!collapsed && children(dragging)}
+      {attached && (
+        <div className="rounded-2xl bg-white p-3 text-stone-900 shadow-xl ring-1 ring-stone-200 dark:bg-stone-900 dark:text-stone-100 dark:ring-stone-700">
+          {attached}
+        </div>
+      )}
     </div>,
     document.body,
   );

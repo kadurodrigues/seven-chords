@@ -1,11 +1,13 @@
 import {
   AudioLines,
+  Guitar,
   LoaderCircle,
   Pause,
   Play,
   Type,
   Undo2,
   Volume2,
+  X,
   VolumeX,
   type LucideIcon,
 } from "lucide-react";
@@ -122,6 +124,16 @@ export interface SongViewControls {
   lineHighlight?: Toggle;
   /** The YouTube player, when the song has a video; disabled offline. */
   youtube?: Toggle & { disabled: boolean };
+  /**
+   * The capo, kept in the menu rather than the toolbar (a pianist has no use for it):
+   * its setting, and opening its picker beside `anchor`. None in lyric mode.
+   */
+  capo?: { value: number; open: (anchor: HTMLElement) => void };
+  /**
+   * Marking where lines fall in the recording, for the song's owner: opens the audio
+   * (or YouTube) window with the marking controls at its foot.
+   */
+  sync?: Toggle;
 }
 
 export function SongView({
@@ -146,11 +158,9 @@ export function SongView({
   const openPicker = (kind: "key" | "capo" | "speed", anchor: HTMLElement) =>
     setPicker((current) => (current?.kind === kind ? null : { kind, anchor }));
   const [fontStep, setFontStep] = useStoredState("fontStep", 4);
-  // Phones start with chord diagrams hidden so lyrics start higher up; tablets show the side rail.
-  const [showChords, setShowChords] = useStoredState(
-    "showChords",
-    typeof window === "undefined" || window.innerWidth >= 640,
-  );
+  // Chord diagrams start hidden, so the lyrics have the room; the ⋯ menu shows them.
+  // (A new key: devices that showed them under the old default start hidden too.)
+  const [showChords, setShowChords] = useStoredState("chordDiagrams", false);
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
@@ -170,6 +180,8 @@ export function SongView({
   const [followAudio, setFollowAudio] = useStoredState("followAudio", true);
   const [highlightLine, setHighlightLine] = useStoredState("highlightLine", true);
   const [marking, setMarking] = useState<Marking | null>(null);
+  /** The marking controls are showing in the audio or YouTube window. */
+  const [syncing, setSyncing] = useState(false);
   const syncPoints = useMemo(() => readSyncPoints(song.audio_sync), [song.audio_sync]);
   const sheet = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
@@ -246,7 +258,10 @@ export function SongView({
         if (youtubeLink?.playing) youtubeLink.toggle();
         setMixing(false);
       }
-      if (!next) setMarking(null);
+      if (!next) {
+        setMarking(null);
+        setSyncing(false);
+      }
       return next;
     });
   };
@@ -255,6 +270,7 @@ export function SongView({
     if (audioLink?.playing) audioLink.toggle();
     setHearing(false);
     setMarking(null);
+    setSyncing(false);
   };
   const openStems = () => {
     setMixing((open) => {
@@ -276,7 +292,10 @@ export function SongView({
         if (audioLink?.playing) audioLink.toggle();
         setMixing(false);
       }
-      if (!next && !audioPath) setMarking(null);
+      if (!next && !audioPath) {
+        setMarking(null);
+        setSyncing(false);
+      }
       return next;
     });
   };
@@ -285,7 +304,22 @@ export function SongView({
     if (youtubeLink?.playing) youtubeLink.toggle();
     setListening(false);
     setYoutubeSeek(null);
-    if (!audioPath) setMarking(null);
+    if (!audioPath) {
+      setMarking(null);
+      setSyncing(false);
+    }
+  };
+  // Marks go on the song's audio file when it has one, else on its YouTube video.
+  const toggleSync = () => {
+    if (syncing) {
+      setSyncing(false);
+      setMarking(null);
+      return;
+    }
+    setSyncing(true);
+    if (audioPath) {
+      if (!hearing) openAudio();
+    } else if (!listening) openYouTube();
   };
 
   const startMarking = () => {
@@ -421,6 +455,10 @@ export function SongView({
         disabled: !online && !listening,
       },
     }),
+    ...(!lyricsOnlyOn && {
+      capo: { value: capo, open: (anchor: HTMLElement) => openPicker("capo", anchor) },
+    }),
+    ...(onSyncSave && (audioPath || video) && { sync: { on: syncing, toggle: toggleSync } }),
   };
 
   return (
@@ -442,6 +480,21 @@ export function SongView({
             <Type className="size-4 text-stone-500" aria-hidden />
             Lyric mode
             <span className="text-amber-700 dark:text-amber-400">Show chords</span>
+          </button>
+        )}
+        {/* The capo's control is in the ⋯ menu; while one is on, it's shown here. */}
+        {!lyricsOnlyOn && capo > 0 && (
+          <button
+            type="button"
+            onClick={(e) => openPicker("capo", e.currentTarget)}
+            aria-expanded={picker?.kind === "capo"}
+            aria-haspopup="dialog"
+            className="flex h-9 items-center gap-2 rounded-full bg-stone-100 px-3.5 text-sm font-semibold hover:bg-stone-200 dark:bg-stone-900 dark:hover:bg-stone-800"
+            title="Change capo"
+          >
+            <Guitar className="size-4 text-stone-500" aria-hidden />
+            Capo
+            <span className="text-amber-700 dark:text-amber-400">{ordinalFret(capo)} fret</span>
           </button>
         )}
         <IntroBadge intro={intro} />
@@ -513,39 +566,6 @@ export function SongView({
                     <span className="text-xs text-stone-600 tabular-nums dark:text-stone-300">
                       {transpose > 0 ? `+${transpose}` : transpose}
                     </span>
-                  )}
-                </PickerButton>
-              </Pill>
-              <Pill label="Capo">
-                <PickerButton
-                  open={picker?.kind === "capo"}
-                  onClick={(e) => openPicker("capo", e.currentTarget)}
-                  label={
-                    capo > 0 ? `Capo on the ${ordinalFret(capo)} fret, change capo` : "Add capo"
-                  }
-                  className="px-2.5 sm:px-3"
-                >
-                  {capo > 0 ? (
-                    <>
-                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
-                        Capo:
-                      </span>
-                      <span className="text-amber-700 sm:hidden dark:text-amber-400">
-                        Capo {capo}
-                      </span>
-                      <span className="hidden text-amber-700 sm:inline dark:text-amber-400">
-                        {ordinalFret(capo)} fret
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-sm font-normal text-stone-600 sm:hidden dark:text-stone-300">
-                        Capo
-                      </span>
-                      <span className="hidden text-sm font-normal text-stone-600 sm:inline dark:text-stone-300">
-                        No capo
-                      </span>
-                    </>
                   )}
                 </PickerButton>
               </Pill>
@@ -649,9 +669,9 @@ export function SongView({
           defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeAudio}
           onLink={linkAudio}
-          keepExpanded={Boolean(marking)}
           footer={
-            onSyncSave && (
+            onSyncSave &&
+            syncing && (
               <SyncControls
                 marks={syncPoints.length}
                 marking={marking}
@@ -661,6 +681,7 @@ export function SongView({
                   setMarking((m) => m && { ...m, added: m.added.slice(0, -1), error: "" })
                 }
                 onCancel={() => setMarking(null)}
+                onDone={() => setSyncing(false)}
                 onSave={saveMarking}
               />
             )
@@ -688,9 +709,9 @@ export function SongView({
           onLink={linkYouTube}
           footer={
             onSyncSave &&
+            syncing &&
             !audioPath && (
               <SyncControls
-                dark
                 marks={syncPoints.length}
                 marking={marking}
                 ready={Boolean(youtubeLink?.player)}
@@ -699,6 +720,7 @@ export function SongView({
                   setMarking((m) => m && { ...m, added: m.added.slice(0, -1), error: "" })
                 }
                 onCancel={() => setMarking(null)}
+                onDone={() => setSyncing(false)}
                 onSave={saveMarking}
               />
             )
@@ -739,51 +761,72 @@ export function SongView({
 }
 
 /**
- * The bottom of the audio or YouTube window, for the song's owner: how the page is
+ * The card under the audio or YouTube window, for the song's owner: how the page is
  * synced to the recording, and marking lines to sync it.
  */
 function SyncControls({
   marks,
   marking,
   ready,
-  dark = false,
   onStart,
   onUndo,
   onCancel,
   onSave,
+  onDone,
 }: {
   marks: number;
   marking: Marking | null;
   ready: boolean;
-  dark?: boolean;
   onStart: () => void;
   onUndo: () => void;
   onCancel: () => void;
   onSave: () => void;
+  /** Hides these controls again. */
+  onDone: () => void;
 }) {
-  const border = dark ? "border-stone-800" : "border-stone-200 dark:border-stone-800";
-  const muted = dark ? "text-stone-400" : "text-stone-500";
-  const textButton = dark
-    ? "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-300 hover:bg-stone-800 disabled:opacity-40"
-    : "flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-200 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
+  const muted = "text-stone-500 dark:text-stone-400";
+  const textButton =
+    "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-40 dark:text-stone-300 dark:hover:bg-stone-800";
+  const mainButton =
+    "flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-amber-500 px-4 text-sm font-semibold text-stone-950 hover:bg-amber-400 disabled:opacity-50";
 
   if (!marking)
     return (
-      <div className={`mt-2 flex items-center gap-2 border-t ${border} pt-2`}>
-        <p className={`min-w-0 flex-1 text-sm ${muted}`}>
-          {marks > 0
-            ? `Page synced at ${marks} ${marks === 1 ? "line" : "lines"}`
-            : "Page not synced yet: it scrolls evenly"}
-        </p>
-        <button type="button" onClick={onStart} disabled={!ready} className={textButton}>
-          <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
-        </button>
+      <div>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1 pt-1 pl-1 text-sm leading-snug">
+            <p className="font-semibold">
+              {marks > 0
+                ? `Synced at ${marks} ${marks === 1 ? "line" : "lines"}`
+                : "Not synced yet"}
+            </p>
+            <p className={muted}>
+              {marks > 0 ? "The page follows the recording" : "The page scrolls evenly"}
+            </p>
+          </div>
+          {/* Like the window's own ✕ above: hides this card, the player stays. */}
+          <button
+            type="button"
+            onClick={onDone}
+            aria-label="Hide marking"
+            title="Hide marking"
+            className="-mt-1 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-full text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        {/* Where Save is while marking, so the button stays put. */}
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={onStart} disabled={!ready} className={mainButton}>
+            <AudioLines className="size-4" aria-hidden /> {marks > 0 ? "Re-mark" : "Mark lines"}
+          </button>
+        </div>
       </div>
     );
 
   const count = marking.added.length;
   return (
-    <div className={`mt-2 border-t ${border} pt-2`}>
+    <div>
       <p className="text-sm">
         <span className="font-semibold">Tap each line as the audio reaches it.</span>{" "}
         <span className={muted}>
@@ -798,7 +841,7 @@ function SyncControls({
           {marking.error}
         </p>
       )}
-      <div className="mt-1 flex items-center justify-end gap-1">
+      <div className="mt-2 flex items-center justify-end gap-1">
         <button
           type="button"
           onClick={onUndo}
@@ -810,12 +853,7 @@ function SyncControls({
         <button type="button" onClick={onCancel} disabled={marking.saving} className={textButton}>
           Cancel
         </button>
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={marking.saving}
-          className="flex h-9 items-center rounded-full bg-amber-500 px-4 text-sm font-semibold text-stone-950 disabled:opacity-50"
-        >
+        <button type="button" onClick={onSave} disabled={marking.saving} className={mainButton}>
           {marking.saving ? "Saving…" : "Save"}
         </button>
       </div>

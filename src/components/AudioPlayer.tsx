@@ -48,7 +48,6 @@ export function AudioPlayer({
   onClose,
   onLink,
   footer,
-  keepExpanded = false,
   windowOpen = true,
 }: {
   path: string;
@@ -62,10 +61,8 @@ export function AudioPlayer({
   onClose: () => void;
   /** Told about the recording while loading, ready or failed; null when unmounted. */
   onLink?: (link: AudioLink | null) => void;
-  /** More controls at the bottom of the window. */
+  /** More controls, in a card of their own under the window. */
   footer?: ReactNode;
-  /** While something in the footer is under way (marking lines): no collapsing. */
-  keepExpanded?: boolean;
   /**
    * False keeps the recording loaded and playable from the song's toolbar, with no
    * window: for songs whose page follows the audio.
@@ -82,7 +79,7 @@ export function AudioPlayer({
   const [volume, setVolume] = useStoredState("audioVolume", 1);
   // A bar with just play and the time, out of the song's way; phones start with it.
   const [collapsedChoice, setCollapsed] = useStoredState("audioCollapsed", window.innerWidth < 640);
-  const collapsed = collapsedChoice && !keepExpanded;
+  const collapsed = collapsedChoice;
   const volumeRef = useRef(volume);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState("");
@@ -252,7 +249,8 @@ export function AudioPlayer({
       width={380}
       collapsedWidth={300}
       collapsed={collapsed}
-      onCollapsedChange={keepExpanded ? undefined : setCollapsed}
+      onCollapsedChange={setCollapsed}
+      attached={footer}
       collapsedContent={
         <>
           <button
@@ -444,7 +442,6 @@ export function AudioPlayer({
               {Math.round(volume * 100)}%
             </span>
           </div>
-          {footer}
         </div>
       )}
     </FloatingWindow>
