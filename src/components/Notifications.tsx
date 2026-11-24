@@ -79,7 +79,7 @@ export function Notifications() {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute top-full right-0 z-50 mt-2 max-h-[min(32rem,calc(100dvh-6rem))] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-2 shadow-xl dark:border-stone-700 dark:bg-stone-900"
+          className="absolute top-full right-0 z-50 mt-2 max-h-[min(32rem,calc(100dvh-6rem))] w-[28rem] max-sm:fixed max-sm:inset-x-3 max-sm:w-auto overflow-y-auto rounded-2xl border border-stone-200 bg-white p-2 shadow-xl dark:border-stone-700 dark:bg-stone-900"
         >
           <h2 className="px-3 pt-2 pb-1 font-bold">Notifications</h2>
           {error && <p className="px-3 py-1 text-sm text-red-600 dark:text-red-400">{error}</p>}
