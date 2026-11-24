@@ -16,6 +16,8 @@ import {
   Mic,
   Folder as FolderIcon,
   FolderPlus,
+  Guitar,
+  Clock,
   UserMinus,
   UserPlus,
   type LucideIcon,
@@ -24,6 +26,7 @@ import { useCallback, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useOwnSetlists, useUserId } from "@/hooks/useOwned";
+import { ordinalFret } from "@/lib/frets";
 import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/lib/setlists";
 import {
   folderNameProblem,
@@ -152,6 +155,7 @@ export function SongActions({
             <>
               {controls && (
                 <>
+                  <Section>View</Section>
                   {controls.textSize && (
                     <div className="flex items-center gap-2 px-3 py-1.5 sm:hidden">
                       <Type className="size-4 text-stone-500" aria-hidden />
@@ -190,7 +194,26 @@ export function SongActions({
                       Chord diagrams
                     </Switch>
                   )}
-                  {(controls.audio || controls.stems || controls.youtube) && <Divider />}
+                  {controls.capo && (
+                    <Item
+                      icon={Guitar}
+                      detail={
+                        controls.capo.value > 0
+                          ? `${ordinalFret(controls.capo.value)} fret`
+                          : "None"
+                      }
+                      onClick={() => {
+                        const button = anchor;
+                        close();
+                        if (button) controls.capo?.open(button);
+                      }}
+                    >
+                      Capo
+                    </Item>
+                  )}
+                  {(controls.audio || controls.stems || controls.youtube) && (
+                    <Section>Media</Section>
+                  )}
                   {controls.audio && (
                     <Switch icon={AudioLines} toggle={controls.audio} close={close}>
                       Audio
@@ -216,7 +239,12 @@ export function SongActions({
                       {controls.youtube.disabled ? "YouTube (needs internet)" : "YouTube"}
                     </Switch>
                   )}
-                  <Divider />
+                  {controls.sync && (
+                    <Switch icon={Clock} toggle={controls.sync} close={close}>
+                      Mark lines
+                    </Switch>
+                  )}
+                  <Section>Song</Section>
                 </>
               )}
               {/* Your own folders, for any song you can see, yours or shared. */}
@@ -248,7 +276,7 @@ export function SongActions({
               )}
               {sharedToMe && (
                 <>
-                  {controls && <Divider />}
+                  {!controls && <Divider />}
                   <Item icon={UserMinus} onClick={leaveShare} danger>
                     Remove from my songs
                   </Item>
@@ -502,6 +530,15 @@ function SetlistChoices({
   );
 }
 
+/** A heading over a group of the menu's items, e.g. "Media". */
+function Section({ children }: { children: string }) {
+  return (
+    <p className="px-3 pt-2.5 pb-1 text-xs font-semibold text-stone-500 first:pt-1 dark:text-stone-400">
+      {children}
+    </p>
+  );
+}
+
 function Divider() {
   return <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />;
 }
@@ -542,9 +579,12 @@ function Item({
   danger = false,
   checked,
   disabled,
+  detail,
   children,
 }: {
   icon: LucideIcon;
+  /** Its current setting, shown at the end, e.g. "2nd fret". */
+  detail?: string;
   to?: string;
   onClick?: () => void;
   danger?: boolean;
@@ -573,6 +613,7 @@ function Item({
     >
       {icon}
       <span className="flex-1">{children}</span>
+      {detail && <span className="text-sm text-stone-500 dark:text-stone-400">{detail}</span>}
       {checked && <Check className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />}
     </button>
   );
