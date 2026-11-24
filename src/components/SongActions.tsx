@@ -251,18 +251,21 @@ export function SongActions({
               <Item icon={FolderIcon} onClick={() => setView("folders")}>
                 Folders…
               </Item>
-              {!canEdit ? null : place === "song" ? (
-                <Item
-                  icon={Pencil}
-                  to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
-                >
-                  Edit
-                </Item>
-              ) : (
-                <Item icon={ListPlus} onClick={() => setView("setlists")}>
-                  Add to setlist…
-                </Item>
-              )}
+              {place === "song"
+                ? canEdit && (
+                    <Item
+                      icon={Pencil}
+                      to={`/songs/${song.id}/edit${returnTo ? `?back=${encodeURIComponent(returnTo)}` : ""}`}
+                    >
+                      Edit
+                    </Item>
+                  )
+                : // A bandmate's song shared with you can go in your setlists too.
+                  (canEdit || sharedToMe) && (
+                    <Item icon={ListPlus} onClick={() => setView("setlists")}>
+                      Add to setlist…
+                    </Item>
+                  )}
               {canEdit && (
                 <Item
                   icon={UserPlus}
