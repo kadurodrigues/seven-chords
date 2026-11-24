@@ -30,7 +30,7 @@ const SUPABASE_STUBS = `
   create role supabase_auth_admin nologin;
   create schema auth;
   grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key);
+  create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
@@ -61,7 +61,11 @@ const SUPABASE_STUBS = `
     select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
   $$;
   grant execute on function storage.foldername(text) to anon, authenticated;
-  insert into auth.users values ('${A}'), ('${B}'), ('${C}');
+  -- A signed up with Google before profiles existed; B and C with a password.
+  insert into auth.users values
+    ('${A}', '{"full_name": "Ana Maria Silva", "avatar_url": "https://example.com/a.png"}'),
+    ('${B}', '{}'),
+    ('${C}', null);
 `;
 
 /** Run `sql` as a role, signed in as `user` (or signed out). */
@@ -889,5 +893,81 @@ describe("intro per setlist entry", () => {
     await expect(
       as(A, "update public.setlist_songs set intro = 'kazoo' where id = $1", [ENTRY]),
     ).rejects.toThrow(/check constraint/);
+  });
+});
+
+describe("profiles", () => {
+  const NEW = "00000000-0000-0000-0000-0000000000d1";
+  const GOOGLE = "00000000-0000-0000-0000-0000000000d2";
+  const profile = async (user: string) =>
+    (await as(user, "select first_name, last_name, avatar_url from public.profiles")).rows;
+
+  test("accounts from before get a profile, the Google name split at its first space", async () => {
+    expect(await profile(A)).toEqual([
+      { first_name: "Ana", last_name: "Maria Silva", avatar_url: "https://example.com/a.png" },
+    ]);
+    expect(await profile(B)).toEqual([{ first_name: "", last_name: "", avatar_url: "" }]);
+    expect(await profile(C)).toEqual([{ first_name: "", last_name: "", avatar_url: "" }]);
+  });
+
+  test("a new account gets the name it signed up with, or Google's", async () => {
+    await db.query("insert into auth.users values ($1, $2)", [
+      NEW,
+      { first_name: "  Bea ", last_name: "Costa" },
+    ]);
+    await db.query("insert into auth.users values ($1, $2)", [
+      GOOGLE,
+      { given_name: "Rui", family_name: "Lopes", picture: "http://insecure.example/p.png" },
+    ]);
+    expect(await profile(NEW)).toEqual([{ first_name: "Bea", last_name: "Costa", avatar_url: "" }]);
+    expect(await profile(GOOGLE)).toEqual([
+      { first_name: "Rui", last_name: "Lopes", avatar_url: "" },
+    ]);
+  });
+
+  test("a new Google picture is kept, but the name stays the person's own", async () => {
+    await as(GOOGLE, "update public.profiles set first_name = 'Rúben'");
+    await db.query("update auth.users set raw_user_meta_data = $2 where id = $1", [
+      GOOGLE,
+      { given_name: "Rui", family_name: "Lopes", picture: "https://example.com/r.png" },
+    ]);
+    expect(await profile(GOOGLE)).toEqual([
+      { first_name: "Rúben", last_name: "Lopes", avatar_url: "https://example.com/r.png" },
+    ]);
+  });
+
+  test("each person reads and edits only their own name", async () => {
+    await as(B, "update public.profiles set first_name = 'Bruno', last_name = 'Dias'");
+    expect(await profile(B)).toEqual([{ first_name: "Bruno", last_name: "Dias", avatar_url: "" }]);
+    await as(C, "update public.profiles set first_name = 'hacked' where id = $1", [B]);
+    expect((await profile(B))[0]?.first_name).toBe("Bruno");
+    expect(await profile(C)).toEqual([{ first_name: "", last_name: "", avatar_url: "" }]);
+  });
+
+  test("the picture, the id and new rows aren't the app's to write", async () => {
+    await expect(
+      as(B, "update public.profiles set avatar_url = 'https://evil.example/x.png'"),
+    ).rejects.toThrow(/permission denied/);
+    await expect(as(B, "update public.profiles set id = $1", [C])).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      as(C, "insert into public.profiles (id, first_name) values ($1, 'x')", [NEW]),
+    ).rejects.toThrow(/permission denied/);
+    await expect(as(B, "delete from public.profiles")).rejects.toThrow(/permission denied/);
+  });
+
+  test("names are trimmed and short", async () => {
+    await expect(as(B, "update public.profiles set first_name = ' Bruno'")).rejects.toThrow(
+      /check constraint/,
+    );
+    await expect(
+      as(B, "update public.profiles set last_name = $1", ["x".repeat(61)]),
+    ).rejects.toThrow(/check constraint/);
+  });
+
+  test("signed-out visitors and the app can't run the profile trigger", async () => {
+    await expect(as(null, "select * from public.profiles")).rejects.toThrow(/permission denied/);
+    await expect(as(B, "select public.sync_profile()")).rejects.toThrow(/permission denied|trigger/);
   });
 });

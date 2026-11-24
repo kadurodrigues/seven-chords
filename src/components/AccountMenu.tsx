@@ -5,7 +5,7 @@ import {
   KeyRound,
   LogOut,
   MonitorSmartphone,
-  UserRound,
+  UserRoundPen,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -15,14 +15,16 @@ import { createPortal } from "react-dom";
 import { useOnline } from "@/hooks/useOnline";
 import { useTheme } from "@/hooks/useTheme";
 
-import { useAuth, type Profile } from "./AuthProvider";
+import { useAuth } from "./AuthProvider";
+import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
 import { PasswordInput } from "./PasswordInput";
 import { primaryButton, secondaryButton } from "./ui";
 
 /**
- * The avatar in the app header, opening the account menu: theme, the password for
- * signing in without Google, and signing out (here, or everywhere else).
+ * The avatar in the app header, opening the account menu: your profile, theme, the
+ * password for signing in without Google, and signing out (here, or everywhere else).
+ * A dot on the avatar asks for a name until one is set.
  */
 export function AccountMenu() {
   const { profile, borrowedUntil, signOut, signOutOtherDevices } = useAuth();
@@ -81,9 +83,12 @@ export function AccountMenu() {
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={`Account and settings for ${label}`}
-          className="flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
+          className="relative flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
         >
-          <ProfileAvatar profile={profile} className="size-9" />
+          <Avatar src={profile?.avatarUrl} name={profile?.name} className="size-9 text-sm" />
+          {profile?.needsName && (
+            <span className="absolute top-0 right-0 size-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-stone-950" />
+          )}
         </button>
 
         {open && (
@@ -93,7 +98,7 @@ export function AccountMenu() {
             className="absolute top-full right-0 z-50 mt-2 w-72 rounded-2xl border border-stone-200 bg-white p-2 shadow-xl dark:border-stone-700 dark:bg-stone-900"
           >
             <div className="flex items-center gap-3 px-3 py-2.5">
-              <ProfileAvatar profile={profile} className="size-10" />
+              <Avatar src={profile?.avatarUrl} name={profile?.name} className="size-10 text-base" />
               <div className="min-w-0">
                 {profile?.name && <p className="truncate font-semibold">{profile.name}</p>}
                 {profile?.email && (
@@ -123,6 +128,17 @@ export function AccountMenu() {
                 </p>
               </div>
             </div>
+
+            <MenuItem
+              icon={UserRoundPen}
+              onClick={() => {
+                setOpen(false);
+                navigate("/profile");
+              }}
+              highlight={profile?.needsName}
+            >
+              {profile?.needsName ? "Add your name…" : "Profile"}
+            </MenuItem>
 
             <Separator />
 
@@ -196,10 +212,13 @@ export function AccountMenu() {
 function MenuItem({
   icon: Icon,
   onClick,
+  highlight,
   children,
 }: {
   icon: LucideIcon;
   onClick: () => void;
+  /** Something to do: in amber. */
+  highlight?: boolean;
   children: string;
 }) {
   return (
@@ -207,9 +226,11 @@ function MenuItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800"
+      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-stone-100 dark:hover:bg-stone-800 ${
+        highlight ? "font-semibold text-amber-700 dark:text-amber-400" : ""
+      }`}
     >
-      <Icon className="size-4 text-stone-500" aria-hidden />
+      <Icon className={`size-4 ${highlight ? "" : "text-stone-500"}`} aria-hidden />
       {children}
     </button>
   );
@@ -305,26 +326,6 @@ function PasswordDialog({
         </div>
       </form>
     </div>
-  );
-}
-
-/** Never squeezed by a long name or email beside it. */
-function ProfileAvatar({ profile, className }: { profile: Profile | null; className: string }) {
-  if (profile?.avatarUrl)
-    return (
-      <img
-        src={profile.avatarUrl}
-        alt=""
-        className={`${className} shrink-0 rounded-full object-cover`}
-        referrerPolicy="no-referrer"
-      />
-    );
-  return (
-    <span
-      className={`${className} flex shrink-0 items-center justify-center rounded-full bg-stone-200 text-stone-500 dark:bg-stone-800`}
-    >
-      <UserRound className="size-1/2" aria-hidden />
-    </span>
   );
 }
 

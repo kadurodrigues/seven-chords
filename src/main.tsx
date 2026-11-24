@@ -11,6 +11,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { Home } from "./pages/Home";
 import { AuthConfirm } from "./pages/AuthConfirm";
 import { Login } from "./pages/Login";
+import { ProfilePage } from "./pages/ProfilePage";
 import { SetPassword } from "./pages/SetPassword";
 import { SetlistPage } from "./pages/SetlistPage";
 import { SetlistPlay } from "./pages/SetlistPlay";
@@ -94,6 +95,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/set-password" element={<SetPassword />} />
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Home />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/songs/new" element={<SongEditor />} />
                 <Route path="/songs/:id" element={<SongPage />} />
                 <Route path="/songs/:id/edit" element={<SongEditor />} />
