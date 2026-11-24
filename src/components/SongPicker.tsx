@@ -1,7 +1,7 @@
 import { Check, Folder as FolderIcon, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useLibrary } from "@/hooks/useOwned";
+import { useSetlistSongs } from "@/hooks/useOwned";
 import { folderCounts, songsInFolder, useFolderItems, useFolders } from "@/lib/folders";
 import { matchesSearch } from "@/lib/songs";
 
@@ -24,7 +24,8 @@ export function SongPicker({
   onClose: () => void;
   busy: boolean;
 }) {
-  const songs = useLibrary();
+  // Yours, and bandmates' songs shared with you.
+  const songs = useSetlistSongs();
   const [search, setSearch] = useState("");
   // In the order they were ticked, which is the order they're added in.
   const [picked, setPicked] = useState<string[]>([]);

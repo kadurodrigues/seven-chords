@@ -1312,3 +1312,86 @@ describe("gig invitations", () => {
     expect(await departures(A)).toEqual([]);
   });
 });
+
+describe("shared songs in your own setlists", () => {
+  /** Owns the song. */
+  const H = "00000000-0000-0000-0000-0000000000a1";
+  /** Was shared the song, and puts it in their gig. */
+  const I = "00000000-0000-0000-0000-0000000000a2";
+  /** Invited to I's gig. */
+  const J = "00000000-0000-0000-0000-0000000000a3";
+  const SONG = "abababab-0000-0000-0000-000000000001";
+  const OTHER = "abababab-0000-0000-0000-000000000002";
+  const OWN_GIG = "abababab-0000-0000-0000-000000000003";
+  const I_GIG = "abababab-0000-0000-0000-000000000004";
+  const reads = async (user: string, song: string) =>
+    (await as(user, "select title from public.songs where id = $1", [song])).rows.length > 0;
+  const add = (user: string, setlist: string, song: string) =>
+    as(
+      user,
+      "insert into public.setlist_songs (setlist_id, song_id, position) values ($1, $2, 1)",
+      [setlist, song],
+    );
+
+  beforeAll(async () => {
+    EMAILS[H] = "hugo@example.com";
+    EMAILS[I] = "ines@example.com";
+    EMAILS[J] = "joao@example.com";
+    await db.query(
+      "insert into auth.users values ($1, '{}', 'hugo@example.com', now()), ($2, '{}', 'ines@example.com', now()), ($3, '{}', 'joao@example.com', now())",
+      [H, I, J],
+    );
+    await as(H, "insert into public.songs (id, title) values ($1, 'Shared'), ($2, 'In a gig')", [
+      SONG,
+      OTHER,
+    ]);
+    await as(H, "insert into public.song_shares (song_id, email) values ($1, 'ines@example.com')", [
+      SONG,
+    ]);
+    // OTHER reaches I only through H's gig.
+    await as(
+      H,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'H gig', '2099-01-01')",
+      [OWN_GIG],
+    );
+    await add(H, OWN_GIG, OTHER);
+    await as(
+      H,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'ines@example.com')",
+      [OWN_GIG],
+    );
+    await as(I, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      OWN_GIG,
+    ]);
+    await as(
+      I,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'I gig', '2099-02-02')",
+      [I_GIG],
+    );
+  });
+
+  test("a song shared with you goes in your gig, and your bandmates can read it", async () => {
+    await add(I, I_GIG, SONG);
+    expect(await reads(J, SONG)).toBe(false);
+    await as(
+      I,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'joao@example.com')",
+      [I_GIG],
+    );
+    await as(J, "update public.setlist_shares set status = 'accepted' where setlist_id = $1", [
+      I_GIG,
+    ]);
+    expect(await reads(J, SONG)).toBe(true);
+  });
+
+  test("a song you only see through someone else's gig can't be passed on", async () => {
+    expect(await reads(I, OTHER)).toBe(true);
+    await expect(add(I, I_GIG, OTHER)).rejects.toThrow(/row-level security/);
+  });
+
+  test("once the owner stops sharing it with you, your gig stops showing it", async () => {
+    await as(H, "delete from public.song_shares where song_id = $1", [SONG]);
+    expect(await reads(I, SONG)).toBe(false);
+    expect(await reads(J, SONG)).toBe(false);
+  });
+});
