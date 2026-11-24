@@ -8,6 +8,7 @@ import "./index.css";
 import { AppLayout } from "./components/AppHeader";
 import { AuthProvider, useAuth } from "./components/AuthProvider";
 import { RequireAuth } from "./components/RequireAuth";
+import { BandmatesPage } from "./pages/BandmatesPage";
 import { Home } from "./pages/Home";
 import { AuthConfirm } from "./pages/AuthConfirm";
 import { Login } from "./pages/Login";
@@ -96,6 +97,7 @@ createRoot(document.getElementById("root")!).render(
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/bandmates" element={<BandmatesPage />} />
                 <Route path="/songs/new" element={<SongEditor />} />
                 <Route path="/songs/:id" element={<SongPage />} />
                 <Route path="/songs/:id/edit" element={<SongEditor />} />

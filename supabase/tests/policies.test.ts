@@ -30,7 +30,9 @@ const SUPABASE_STUBS = `
   create role supabase_auth_admin nologin;
   create schema auth;
   grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+  create table auth.users (
+    id uuid primary key, raw_user_meta_data jsonb, email text, email_confirmed_at timestamptz
+  );
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
@@ -63,9 +65,10 @@ const SUPABASE_STUBS = `
   grant execute on function storage.foldername(text) to anon, authenticated;
   -- A signed up with Google before profiles existed; B and C with a password.
   insert into auth.users values
-    ('${A}', '{"full_name": "Ana Maria Silva", "avatar_url": "https://example.com/a.png"}'),
-    ('${B}', '{}'),
-    ('${C}', null);
+    ('${A}', '{"full_name": "Ana Maria Silva", "avatar_url": "https://example.com/a.png"}',
+      'owner@example.com', now()),
+    ('${B}', '{}', 'band@example.com', now()),
+    ('${C}', null, 'stranger@example.com', now());
 `;
 
 /** Run `sql` as a role, signed in as `user` (or signed out). */
@@ -900,7 +903,11 @@ describe("profiles", () => {
   const NEW = "00000000-0000-0000-0000-0000000000d1";
   const GOOGLE = "00000000-0000-0000-0000-0000000000d2";
   const profile = async (user: string) =>
-    (await as(user, "select first_name, last_name, avatar_url from public.profiles")).rows;
+    (
+      await as(user, "select first_name, last_name, avatar_url from public.profiles where id = $1", [
+        user,
+      ])
+    ).rows;
 
   test("accounts from before get a profile, the Google name split at its first space", async () => {
     expect(await profile(A)).toEqual([
@@ -969,5 +976,152 @@ describe("profiles", () => {
   test("signed-out visitors and the app can't run the profile trigger", async () => {
     await expect(as(null, "select * from public.profiles")).rejects.toThrow(/permission denied/);
     await expect(as(B, "select public.sync_profile()")).rejects.toThrow(/permission denied|trigger/);
+  });
+});
+
+describe("bandmates", () => {
+  const D = "00000000-0000-0000-0000-0000000000e1";
+  const E = "00000000-0000-0000-0000-0000000000e2";
+  const LATE = "00000000-0000-0000-0000-0000000000e3";
+  const GIG = "eeeeeeee-0000-0000-0000-000000000001";
+  const pairs = async (user: string) =>
+    (
+      await as(
+        user,
+        "select requester_id, addressee_id, status, accepted_at is not null as dated from public.bandmates order by created_at",
+      )
+    ).rows;
+
+  beforeAll(async () => {
+    await db.query("insert into auth.users values ($1, $2, $3, now()), ($4, $5, $6, now())", [
+      D,
+      { first_name: "Diana", last_name: "Reis" },
+      "diana@example.com",
+      E,
+      { first_name: "Eva", last_name: "100%_Real" },
+      "eva@example.com",
+    ]);
+    await as(C, "update public.profiles set first_name = 'Carla', last_name = 'Nunes'");
+  });
+
+  test("sharing so far made the owner and their bandmate bandmates", async () => {
+    const shares = await as(
+      A,
+      "select distinct recipient_id from public.setlist_shares where email = 'band@example.com'",
+    );
+    expect(shares.rows).toEqual([{ recipient_id: B }]);
+    expect(await pairs(B)).toEqual([
+      expect.objectContaining({ status: "accepted", dated: true }),
+    ]);
+  });
+
+  test("asking, then only the person asked can accept", async () => {
+    await as(C, "insert into public.bandmates (addressee_id) values ($1)", [D]);
+    expect(await pairs(D)).toEqual([
+      { requester_id: C, addressee_id: D, status: "pending", dated: false },
+    ]);
+    await expect(
+      as(C, "update public.bandmates set status = 'accepted' where addressee_id = $1", [D]),
+    ).resolves.toBeDefined();
+    expect((await pairs(D))[0]?.status).toBe("pending");
+    await as(D, "update public.bandmates set status = 'accepted' where requester_id = $1", [C]);
+    expect(await pairs(C)).toEqual([
+      { requester_id: C, addressee_id: D, status: "accepted", dated: true },
+    ]);
+  });
+
+  test("no asking for someone else, already accepted, twice, or yourself", async () => {
+    await expect(
+      as(E, "insert into public.bandmates (requester_id, addressee_id) values ($1, $2)", [C, E]),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      as(E, "insert into public.bandmates (addressee_id, status) values ($1, 'accepted')", [C]),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
+      as(D, "insert into public.bandmates (addressee_id) values ($1)", [C]),
+    ).rejects.toThrow(/duplicate key/);
+    await expect(
+      as(E, "insert into public.bandmates (addressee_id) values ($1)", [E]),
+    ).rejects.toThrow(/check constraint/);
+  });
+
+  test("others can't see or end a pair", async () => {
+    expect(await pairs(E)).toEqual([]);
+    await as(E, "delete from public.bandmates");
+    expect(await pairs(C)).toHaveLength(1);
+  });
+
+  test("profiles show to people you're connected with, and no one else", async () => {
+    const names = async (user: string) =>
+      (await as(user, "select first_name from public.profiles order by first_name")).rows.map(
+        (r) => r.first_name,
+      );
+    expect(await names(C)).toEqual(["Carla", "Diana"]);
+    expect(await names(E)).toEqual(["Eva"]);
+    await as(E, "insert into public.bandmates (addressee_id) values ($1)", [D]);
+    expect(await names(E)).toEqual(["Diana", "Eva"]);
+    expect(await names(D)).toEqual(["Carla", "Diana", "Eva"]);
+  });
+
+  test("either of the two can end it, which hides the profile again", async () => {
+    await as(D, "delete from public.bandmates where requester_id = $1", [E]);
+    expect(
+      (await as(E, "select 1 from public.profiles where id = $1", [D])).rows,
+    ).toEqual([]);
+  });
+
+  test("search finds names only: two letters or more, never you or the nameless", async () => {
+    const search = async (user: string | null, query: string) =>
+      (await as(user, "select * from public.search_people($1)", [query])).rows;
+    expect(await search(E, "dian")).toEqual([
+      { id: D, first_name: "Diana", last_name: "Reis", avatar_url: "" },
+    ]);
+    expect(await search(E, "Diana Reis")).toHaveLength(1);
+    expect(await search(E, "d")).toEqual([]);
+    expect(await search(E, "eva")).toEqual([]);
+    expect(await search(E, "example.com")).toEqual([]);
+    // % and _ are letters here, not wildcards.
+    expect(await search(D, "%")).toEqual([]);
+    expect((await search(D, "100%_")).map((r) => r.first_name)).toEqual(["Eva"]);
+    await expect(search(null, "dia")).rejects.toThrow(/permission denied/);
+  });
+
+  test("a bandmate's email is given only to an accepted bandmate", async () => {
+    const email = async (user: string, of: string) =>
+      (await as(user, "select public.bandmate_email($1) as email", [of])).rows[0]?.email;
+    expect(await email(C, D)).toBe("diana@example.com");
+    expect(await email(E, D)).toBeNull();
+    await as(E, "insert into public.bandmates (addressee_id) values ($1)", [D]);
+    expect(await email(E, D)).toBeNull();
+  });
+
+  test("a share sent before sign-up is claimed once the email is confirmed", async () => {
+    await as(
+      A,
+      "insert into public.setlists (id, name, gig_date) values ($1, 'Later', '2099-05-01')",
+      [GIG],
+    );
+    await as(
+      A,
+      "insert into public.setlist_shares (setlist_id, email) values ($1, 'late@example.com')",
+      [GIG],
+    );
+    await db.query("insert into auth.users values ($1, '{}', 'Late@Example.com', null)", [LATE]);
+    const recipient = async () =>
+      (await as(A, "select recipient_id from public.setlist_shares where setlist_id = $1", [GIG]))
+        .rows[0]?.recipient_id;
+    expect(await recipient()).toBeNull();
+    await db.query("update auth.users set email_confirmed_at = now() where id = $1", [LATE]);
+    expect(await recipient()).toBe(LATE);
+    expect(await pairs(LATE)).toEqual([expect.objectContaining({ status: "accepted" })]);
+  });
+
+  test("the share helpers aren't the app's to call", async () => {
+    await expect(as(C, "select public.account_with_email('diana@example.com')")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(C, "select public.make_bandmates($1, $2)", [C, E])).rejects.toThrow(
+      /permission denied/,
+    );
   });
 });
