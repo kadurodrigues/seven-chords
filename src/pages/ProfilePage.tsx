@@ -82,6 +82,10 @@ export function ProfilePage() {
     setDone(true);
   };
 
+  // Nothing to save until the name differs from what's saved.
+  const changed =
+    cleanName(firstName) !== (loaded?.first_name ?? "") ||
+    cleanName(lastName) !== (loaded?.last_name ?? "");
   const preview = fullName({ first_name: firstName, last_name: lastName });
   // Without a profile row (offline with nothing saved, or before the migration).
   const unavailable = !saved.isPending && !loaded;
@@ -104,12 +108,11 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={submit} className="mt-8 space-y-4">
-        <p className="text-stone-600 dark:text-stone-300">
-          Your name is how bandmates see you when you share songs and setlists with them. Your email
-          isn't shown.
-        </p>
-        <div className="flex gap-3">
+      <form onSubmit={submit} className="mt-8" aria-labelledby="profile-name">
+        <h2 id="profile-name" className="text-sm font-semibold text-stone-500 dark:text-stone-400">
+          Name
+        </h2>
+        <div className="mt-2 flex gap-3">
           <label className="block min-w-0 flex-1">
             <span className={labelText}>First name</span>
             <input
@@ -141,14 +144,21 @@ export function ProfilePage() {
             />
           </label>
         </div>
+        <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
+          How bandmates see you when you share songs and setlists. Your email isn't shown.
+        </p>
         {unavailable && (
-          <p className="text-stone-500 dark:text-stone-400">
+          <p className="mt-3 text-stone-500 dark:text-stone-400">
             Your profile can't be loaded right now. Check your connection and try again.
           </p>
         )}
-        {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
-        <div className="flex items-center gap-3">
-          <button type="submit" className={primaryButton} disabled={save.isPending || unavailable}>
+        {error && <p className="mt-3 text-red-600 dark:text-red-400">{error}</p>}
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="submit"
+            className={primaryButton}
+            disabled={save.isPending || unavailable || !changed}
+          >
             {save.isPending ? "Saving…" : "Save"}
           </button>
           {done && (
