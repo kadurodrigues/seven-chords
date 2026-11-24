@@ -6,6 +6,7 @@ import {
   Library,
   ListOrdered,
   LogOut,
+  Megaphone,
   Pencil,
   Play,
   Plus,
@@ -206,16 +207,31 @@ export function SetlistPage() {
               <Pencil className="size-5" aria-hidden />
             </button>
           )}
-          {!mine && (
-            <button
-              type="button"
-              onClick={leaveSetlist}
-              disabled={!shared || leave.isPending}
-              className="-mr-2 ml-auto flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
-            >
-              <LogOut className="size-5" aria-hidden /> Leave
-            </button>
-          )}
+          {/* Who's playing, at the right of the title. */}
+          <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
+            {members.length > 1 &&
+              (mine && isUpcoming(setlist) ? (
+                <button
+                  type="button"
+                  onClick={() => setSharing(true)}
+                  className="rounded-full p-1 hover:bg-stone-100 dark:hover:bg-stone-800"
+                >
+                  <AvatarGroup members={members} />
+                </button>
+              ) : (
+                <AvatarGroup members={members} />
+              ))}
+            {!mine && (
+              <button
+                type="button"
+                onClick={leaveSetlist}
+                disabled={!shared || leave.isPending}
+                className="-mr-2 flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-stone-600 hover:bg-stone-100 disabled:opacity-50 dark:text-stone-300 dark:hover:bg-stone-800"
+              >
+                <LogOut className="size-5" aria-hidden /> Leave
+              </button>
+            )}
+          </div>
         </div>
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-stone-600 dark:text-stone-300">
           {parseGigDate(setlist.gig_date).toLocaleDateString(undefined, {
@@ -234,27 +250,16 @@ export function SetlistPage() {
             {when}
           </span>
         </p>
-        {members.length > 1 &&
-          (mine && isUpcoming(setlist) ? (
-            <button
-              type="button"
-              onClick={() => setSharing(true)}
-              className="-mx-2 mt-3 flex max-w-full rounded-full px-2 py-1 hover:bg-stone-100 dark:hover:bg-stone-800"
-              title="Who's invited"
-            >
-              <AvatarGroup members={members} />
-            </button>
-          ) : (
-            <div className="mt-3">
-              <AvatarGroup members={members} />
-            </div>
-          ))}
         {!mine && (
           <p className="mt-3 text-stone-500 dark:text-stone-400">Invited by {owner}, view only</p>
         )}
         {setlist.notes && (
-          <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 whitespace-pre-wrap text-stone-700 dark:bg-amber-500/10 dark:text-stone-200">
-            {setlist.notes}
+          <p className="mt-4 flex gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-stone-700 dark:bg-amber-500/10 dark:text-stone-200">
+            <Megaphone
+              className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400"
+              aria-label="Notes"
+            />
+            <span className="min-w-0 whitespace-pre-wrap">{setlist.notes}</span>
           </p>
         )}
         {shareProblems.length > 0 && (
