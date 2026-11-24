@@ -1,5 +1,5 @@
 import { Folder as FolderIcon, ListMusic, MoreHorizontal, Music, Plus, Search } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { useConfirm } from "@/components/ConfirmDialog";
@@ -144,6 +144,36 @@ function SongList() {
         }))
       : byLetter(visible, !search.trim() && visible.length >= LETTERS_FROM);
 
+  // Beside the folders, so the list starts higher up.
+  const orderSwitch = listed.length > 1 && (
+    <div
+      role="group"
+      aria-label="Order songs"
+      className="inline-flex shrink-0 rounded-full bg-stone-100 p-1 dark:bg-stone-900"
+    >
+      {(
+        [
+          ["title", "A–Z"],
+          ["artist", "By artist"],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          onClick={() => setOrder(value)}
+          aria-pressed={order === value}
+          className={`rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+            order === value
+              ? "bg-white shadow-sm dark:bg-stone-800"
+              : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <section>
       <div className="mb-4 flex gap-3">
@@ -176,36 +206,8 @@ function SongList() {
           counts={folderCounts(readable ?? [], items)}
           selected={folder}
           onSelect={(id) => setFolderId(id)}
+          trailing={orderSwitch}
         />
-      )}
-
-      {listed.length > 1 && (
-        <div
-          role="group"
-          aria-label="Order songs"
-          className="mb-4 inline-flex rounded-full bg-stone-100 p-1 dark:bg-stone-900"
-        >
-          {(
-            [
-              ["title", "A–Z"],
-              ["artist", "By artist"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setOrder(value)}
-              aria-pressed={order === value}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${
-                order === value
-                  ? "bg-white shadow-sm dark:bg-stone-800"
-                  : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       )}
 
       {sharedVisible.length > 0 && (
@@ -244,7 +246,7 @@ function SongList() {
         ) : visible.length === 0 ? (
           <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
         ) : (
-          <SongRows groups={groups} me={me} sharedBy={sharedBy} />
+          <SongRows groups={groups} me={me} sharedBy={sharedBy} byArtist={order === "artist"} />
         )
       ) : songs.isPending ? (
         <p className="py-16 text-center text-stone-500">Loading songs…</p>
@@ -266,7 +268,7 @@ function SongList() {
           <p className="py-16 text-center text-stone-500">No songs match “{search}”.</p>
         )
       ) : (
-        <SongRows groups={groups} me={me} sharedBy={sharedBy} />
+        <SongRows groups={groups} me={me} sharedBy={sharedBy} byArtist={order === "artist"} />
       )}
     </section>
   );
@@ -281,8 +283,11 @@ function FolderChips({
   counts,
   selected,
   onSelect,
+  trailing,
 }: {
   folders: Folder[];
+  /** At the end of the row, e.g. the songs' order. */
+  trailing?: ReactNode;
   counts: Map<string, number>;
   selected: Folder | null;
   onSelect: (id: string) => void;
@@ -354,6 +359,7 @@ function FolderChips({
           <Plus className="size-4" aria-hidden />
         </button>
       </div>
+      {trailing}
       {selected && (
         <button
           type="button"
@@ -439,7 +445,10 @@ function SongRows({
   groups,
   me,
   sharedBy,
+  byArtist,
 }: {
+  /** Under artist headings: the rows leave the artist out. */
+  byArtist: boolean;
   groups: SongGroup[];
   me: string | undefined;
   /** Who shared a song with you, by song id; a folder can hold bandmates' songs. */
@@ -463,6 +472,7 @@ function SongRows({
                 <SongRow
                   song={song}
                   to={`/songs/${song.id}`}
+                  showArtist={!byArtist}
                   // A bandmate's song, in one of your folders.
                   note={
                     song.user_id !== me

@@ -22,6 +22,7 @@ export function SongRow({
   singer,
   intro,
   showCapo = false,
+  showArtist = true,
 }: {
   song: Song | undefined;
   to?: string;
@@ -40,7 +41,10 @@ export function SongRow({
    * In the library it's left to the song's own page.
    */
   showCapo?: boolean;
+  /** False under an artist's heading, which already says it. */
+  showArtist?: boolean;
 }) {
+  const artist = showArtist ? song?.artist : "";
   const key = song?.key ? transposeChord(song.key, song.transpose) : "";
   const body = (
     <>
@@ -59,10 +63,10 @@ export function SongRow({
           <span className="truncate text-lg font-semibold">{song?.title ?? "Loading…"}</span>
           {badge}
         </span>
-        {song && (song.artist || (showCapo && song.capo) || intro || singer) && (
+        {song && (artist || (showCapo && song.capo) || intro || singer) && (
           <span className="flex min-w-0 items-center gap-2">
-            {song.artist && (
-              <span className="truncate text-stone-600 dark:text-stone-400">{song.artist}</span>
+            {artist && (
+              <span className="truncate text-stone-600 dark:text-stone-400">{artist}</span>
             )}
             {showCapo && song.capo > 0 && (
               // Neutral: a setting of the song, unlike the amber who-sings and who-starts badges.
