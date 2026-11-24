@@ -144,35 +144,37 @@ function SongList() {
         }))
       : byLetter(visible, !search.trim() && visible.length >= LETTERS_FROM);
 
-  // Beside the folders, so the list starts higher up.
-  const orderSwitch = listed.length > 1 && (
-    <div
-      role="group"
-      aria-label="Order songs"
-      className="inline-flex shrink-0 rounded-full bg-stone-100 p-1 dark:bg-stone-900"
-    >
-      {(
-        [
-          ["title", "A–Z"],
-          ["artist", "By artist"],
-        ] as const
-      ).map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => setOrder(value)}
-          aria-pressed={order === value}
-          className={`rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap transition-colors ${
-            order === value
-              ? "bg-white shadow-sm dark:bg-stone-800"
-              : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  // Beside the folders from tablets up, so the list starts higher; on a phone the
+  // folders need the whole row, so it gets its own below them.
+  const orderSwitch = (className: string) =>
+    listed.length > 1 && (
+      <div
+        role="group"
+        aria-label="Order songs"
+        className={`shrink-0 rounded-full bg-stone-100 p-1 dark:bg-stone-900 ${className}`}
+      >
+        {(
+          [
+            ["title", "A–Z"],
+            ["artist", "By artist"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setOrder(value)}
+            aria-pressed={order === value}
+            className={`rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+              order === value
+                ? "bg-white shadow-sm dark:bg-stone-800"
+                : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    );
 
   return (
     <section>
@@ -206,9 +208,10 @@ function SongList() {
           counts={folderCounts(readable ?? [], items)}
           selected={folder}
           onSelect={(id) => setFolderId(id)}
-          trailing={orderSwitch}
+          trailing={orderSwitch("hidden sm:inline-flex")}
         />
       )}
+      {orderSwitch("mb-4 inline-flex sm:hidden")}
 
       {sharedVisible.length > 0 && (
         <section className="mb-6">
