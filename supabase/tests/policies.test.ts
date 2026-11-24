@@ -137,6 +137,30 @@ describe("songs", () => {
       /check constraint/,
     );
   });
+
+  test("a medley's YouTube parts are a list of at most 10", async () => {
+    const part = { url: "https://youtu.be/aaaaaaaaaaa", start: null, end: 272, name: "One" };
+    await as(A, "update public.songs set youtube_parts = $1 where id = $2", [
+      JSON.stringify([part, { ...part, end: null }]),
+      SONG_A,
+    ]);
+    expect(
+      (await as(A, "select jsonb_array_length(youtube_parts) as n from public.songs")).rows,
+    ).toEqual([{ n: 2 }]);
+    await expect(
+      as(A, "update public.songs set youtube_parts = $1 where id = $2", [
+        JSON.stringify(part),
+        SONG_A,
+      ]),
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      as(A, "update public.songs set youtube_parts = $1 where id = $2", [
+        JSON.stringify(Array(11).fill(part)),
+        SONG_A,
+      ]),
+    ).rejects.toThrow(/check constraint/);
+    await as(A, "update public.songs set youtube_parts = '[]' where id = $1", [SONG_A]);
+  });
 });
 
 describe("setlist songs", () => {

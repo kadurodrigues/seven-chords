@@ -16,6 +16,11 @@ export type SongRow = {
   content: string;
   /** A YouTube link to rehearse along with; empty when there's none. */
   youtube_url: string;
+  /**
+   * The YouTube videos played one after another, for a medley (see lib/youtube).
+   * Empty means just `youtube_url`; the first part's link is kept there too.
+   */
+  youtube_parts: YouTubePartRow[];
   /** The recording in the "song-audio" storage bucket; empty when there's none. */
   audio_path: string;
   /** Half steps from the recorded key that the audio plays in by default. */
@@ -29,6 +34,17 @@ export type SongRow = {
   audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar" | "piano" | "other", string>>;
   created_at: string;
   updated_at: string;
+};
+
+/** One video of a song's YouTube recording, as saved; times in seconds. */
+export type YouTubePartRow = {
+  url: string;
+  /** Null: from the link's own start (its ?t=, else the beginning). */
+  start: number | null;
+  /** Null: to the end of the video; only the last part. */
+  end: number | null;
+  /** The song this part is, e.g. in a medley; may be empty. */
+  name: string;
 };
 
 export type SetlistRow = {
@@ -240,6 +256,7 @@ export type Database = {
         | "transpose"
         | "content"
         | "youtube_url"
+        | "youtube_parts"
         | "audio_path"
         | "audio_transpose"
         | "audio_sync"

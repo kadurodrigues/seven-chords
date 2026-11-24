@@ -50,7 +50,7 @@ import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
 import { audioStemPaths, hasAudioStems, readAudioStems } from "@/lib/stems";
-import { parseYouTube } from "@/lib/youtube";
+import { readYouTubeParts } from "@/lib/youtube";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
@@ -60,6 +60,7 @@ interface SongViewProps {
       Pick<
         SongRow,
         | "youtube_url"
+        | "youtube_parts"
         | "chart_capo"
         | "audio_path"
         | "audio_transpose"
@@ -164,7 +165,12 @@ export function SongView({
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
-  const video = useMemo(() => parseYouTube(song.youtube_url ?? ""), [song.youtube_url]);
+  // The song's YouTube videos: one, or a medley's several played in turn.
+  const youtubeParts = useMemo(
+    () => readYouTubeParts({ youtube_parts: song.youtube_parts, youtube_url: song.youtube_url }),
+    [song.youtube_parts, song.youtube_url],
+  );
+  const video = youtubeParts[0]?.video ?? null;
   const [listening, setListening] = useState(false);
   const [youtubeSeek, setYoutubeSeek] = useState<number | null>(null);
   const audioPath = song.audio_path ?? "";
@@ -700,8 +706,8 @@ export function SongView({
       {/* A song synced to YouTube keeps the player loaded for the toolbar, window or not. */}
       {video && (listening || (!audioPath && syncPoints.length > 0)) && (
         <YouTubePlayer
-          key={video.id}
-          video={video}
+          key={JSON.stringify(youtubeParts)}
+          parts={youtubeParts}
           title={song.title}
           windowOpen={listening}
           initialSeek={youtubeSeek}

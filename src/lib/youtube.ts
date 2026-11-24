@@ -51,6 +51,83 @@ export function parseYouTube(link: string): YouTubeVideo | null {
   return { id, start: seconds(url.searchParams.get("t") ?? url.searchParams.get("start")) };
 }
 
+// Medleys: several videos played one after another -------------------------------
+
+/** One video of a song's YouTube recording, ready to play: from `start` to `end`. */
+export interface YouTubePart {
+  video: YouTubeVideo;
+  start: number;
+  /** Null plays to the end of the video, which only the last part does. */
+  end: number | null;
+  name: string;
+}
+
+/**
+ * The song's YouTube parts in playing order: its saved parts, else its single link.
+ * Broken links are skipped, and nothing plays after a part with no end.
+ */
+export function readYouTubeParts(song: {
+  youtube_parts?: unknown;
+  youtube_url?: string | null;
+}): YouTubePart[] {
+  const rows: unknown[] = Array.isArray(song.youtube_parts) ? song.youtube_parts : [];
+  const parts: YouTubePart[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const { url, start, end, name } = row as Record<string, unknown>;
+    const video = typeof url === "string" ? parseYouTube(url) : null;
+    if (!video) continue;
+    const from = typeof start === "number" && start >= 0 ? start : video.start;
+    parts.push({
+      video,
+      start: from,
+      end: typeof end === "number" && end > from ? end : null,
+      name: typeof name === "string" ? name.trim() : "",
+    });
+    if (parts.at(-1)!.end === null) break;
+  }
+  if (parts.length > 0) return parts;
+  const video = parseYouTube(song.youtube_url ?? "");
+  return video ? [{ video, start: video.start, end: null, name: "" }] : [];
+}
+
+/**
+ * Where each part sits on the song's timeline, as the number to add to a time in its
+ * video. The first part keeps its video's own times (so sync marks made before
+ * medleys still fit); each next part carries on from where the one before ended.
+ */
+export function partOffsets(parts: YouTubePart[]): number[] {
+  const offsets = [0];
+  for (let i = 1; i < parts.length; i++) {
+    offsets.push(offsets[i - 1]! + (parts[i - 1]!.end ?? 0) - parts[i]!.start);
+  }
+  return offsets;
+}
+
+/** Which part plays at `time` on the song's timeline. */
+export function partAt(parts: YouTubePart[], offsets: number[], time: number): number {
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (time < offsets[i]! + (parts[i]!.end ?? Infinity)) return i;
+  }
+  return Math.max(0, parts.length - 1);
+}
+
+/** "4:32", "272" or "1:02:03" as seconds; null when it isn't a time. */
+export function parseClock(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d+(:[0-5]?\d){0,2}(\.\d+)?$/.test(t)) return null;
+  return t.split(":").reduce((total, piece) => total * 60 + Number(piece), 0);
+}
+
+/** Seconds as "4:32" (or "1:02:03"). */
+export function formatClock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = String(whole % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
 export function thumbnailUrl(video: YouTubeVideo): string {
   return `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`;
 }
@@ -69,6 +146,8 @@ export function embedUrl(video: YouTubeVideo): string {
 // YouTube IFrame Player API -------------------------------------------------------
 
 interface YTPlayerInstance {
+  loadVideoById(options: { videoId: string; startSeconds?: number }): void;
+  cueVideoById(options: { videoId: string; startSeconds?: number }): void;
   playVideo(): void;
   pauseVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
@@ -139,30 +218,60 @@ export interface YouTubePlayerCallbacks {
   onReady: (player: YouTubeSyncedPlayer) => void;
   onStateChange: (playing: boolean) => void;
   onEnd: () => void;
+  /** A medley moved to another of its parts (by playing on or seeking). */
+  onPartChange?: (index: number) => void;
   /** Called if the IFrame API is blocked or the video refuses embedding. */
   onFallback: () => void;
 }
 
-/** Wraps a `YT.Player` instance behind `TimedPlayer` for `useAudioFollow`. */
+/** How often a playing part is checked for having reached its end time. */
+const END_CHECK_MS = 200;
+
+/**
+ * Wraps a `YT.Player` instance behind `TimedPlayer` for `useAudioFollow`. It plays
+ * the song's parts one after another in the one player, with times on the song's
+ * timeline (see `partOffsets`); a song with a single video plays just that.
+ */
 export class YouTubeSyncedPlayer implements TimedPlayer {
   private readonly yt: YTPlayerInstance;
+  private readonly parts: YouTubePart[];
+  private readonly offsets: number[];
+  private readonly callbacks: YouTubePlayerCallbacks;
   private playing = false;
+  private index = 0;
+  /** The video in the player, which consecutive parts may share. */
+  private loadedId: string;
+  /** While another video loads: where in it it will start, as its time isn't known yet. */
+  private loadingAt: number | null = null;
+  /** How long the last part's video is, once it has been loaded (for an open end). */
+  private lastVideoLength = 0;
 
-  private constructor(yt: YTPlayerInstance) {
+  private constructor(
+    yt: YTPlayerInstance,
+    parts: YouTubePart[],
+    callbacks: YouTubePlayerCallbacks,
+  ) {
     this.yt = yt;
+    this.parts = parts;
+    this.offsets = partOffsets(parts);
+    this.callbacks = callbacks;
+    this.loadedId = parts[0]!.video.id;
   }
 
   static async mount(
     container: HTMLElement,
-    video: YouTubeVideo,
+    parts: YouTubePart[],
     autoplay: boolean,
     callbacks: YouTubePlayerCallbacks,
   ): Promise<() => void> {
     let disposed = false;
     let instance: YouTubeSyncedPlayer | null = null;
     let raw: YTPlayerInstance | null = null;
+    const first = parts[0];
+    const timer = setInterval(() => instance?.checkEnd(), END_CHECK_MS);
 
     try {
+      if (!first) throw new Error("No video");
       const YT = await loadYouTubeApi();
       if (disposed) return () => undefined;
 
@@ -171,7 +280,7 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
 
       raw = new YT.Player(slot, {
         host: "https://www.youtube-nocookie.com",
-        videoId: video.id,
+        videoId: first.video.id,
         width: "100%",
         height: "100%",
         playerVars: {
@@ -179,7 +288,7 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
           rel: 0,
           autoplay: autoplay ? 1 : 0,
           origin: location.origin,
-          ...(video.start > 0 && { start: video.start }),
+          ...(first.start > 0 && { start: Math.floor(first.start) }),
         },
         events: {
           onReady: ({ target }) => {
@@ -193,24 +302,11 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
               iframe.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
               iframe.referrerPolicy = "strict-origin-when-cross-origin";
             }
-            instance = new YouTubeSyncedPlayer(target);
+            instance = new YouTubeSyncedPlayer(target, parts, callbacks);
             callbacks.onReady(instance);
           },
-          onStateChange: ({ data, target }) => {
-            if (disposed || !instance) return;
-            // 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 5 = CUED
-            if (data === 1) {
-              instance.playing = true;
-              callbacks.onStateChange(true);
-            } else if (data === 2 || data === 5) {
-              instance.playing = false;
-              callbacks.onStateChange(false);
-            } else if (data === 0) {
-              instance.playing = false;
-              target.seekTo(video.start, true);
-              target.pauseVideo();
-              callbacks.onEnd();
-            }
+          onStateChange: ({ data }) => {
+            if (!disposed) instance?.stateChanged(data);
           },
           onError: () => {
             if (!disposed) callbacks.onFallback();
@@ -223,6 +319,7 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
 
     return () => {
       disposed = true;
+      clearInterval(timer);
       instance = null;
       try {
         raw?.destroy();
@@ -232,8 +329,17 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
     };
   }
 
+  /** The part playing, counting from 0. */
+  get part(): number {
+    return this.index;
+  }
+
   get duration(): number {
-    return Math.max(0, this.yt.getDuration?.() ?? 0);
+    const last = this.parts.length - 1;
+    if (this.index === last && this.loadingAt === null) {
+      this.lastVideoLength = this.yt.getDuration?.() || this.lastVideoLength;
+    }
+    return Math.max(0, this.offsets[last]! + (this.parts[last]!.end ?? this.lastVideoLength));
   }
 
   get isPlaying(): boolean {
@@ -241,7 +347,8 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
   }
 
   get currentTime(): number {
-    return Math.max(0, this.yt.getCurrentTime?.() ?? 0);
+    const inVideo = this.loadingAt ?? this.yt.getCurrentTime?.() ?? 0;
+    return Math.max(0, this.offsets[this.index]! + inVideo);
   }
 
   get muted(): boolean {
@@ -264,6 +371,61 @@ export class YouTubeSyncedPlayer implements TimedPlayer {
   }
 
   seek(seconds: number) {
-    this.yt.seekTo(Math.max(0, seconds), true);
+    const target = partAt(this.parts, this.offsets, seconds);
+    const inVideo = Math.max(this.parts[target]!.start, seconds - this.offsets[target]!);
+    this.goTo(target, inVideo, this.playing);
+  }
+
+  private stateChanged(state: number) {
+    // 1 = PLAYING, 2 = PAUSED, 0 = ENDED, 5 = CUED
+    if (state === 1) {
+      this.loadingAt = null;
+      this.playing = true;
+      this.callbacks.onStateChange(true);
+    } else if (state === 2 || state === 5) {
+      if (state === 5) this.loadingAt = null;
+      this.playing = false;
+      this.callbacks.onStateChange(false);
+    } else if (state === 0) {
+      // The video ran out before the part's end time (or the part has none).
+      this.next();
+    }
+  }
+
+  /** A part with an end time stops there and the next one carries on. */
+  private checkEnd() {
+    if (!this.playing || this.loadingAt !== null) return;
+    const end = this.parts[this.index]!.end;
+    if (end !== null && (this.yt.getCurrentTime?.() ?? 0) >= end) this.next();
+  }
+
+  private next() {
+    if (this.index < this.parts.length - 1) {
+      this.goTo(this.index + 1, this.parts[this.index + 1]!.start, true);
+      return;
+    }
+    // The end of the song: back to its start, paused, as a single video always did.
+    this.goTo(0, this.parts[0]!.start, false);
+    this.playing = false;
+    this.yt.pauseVideo();
+    this.callbacks.onStateChange(false);
+    this.callbacks.onEnd();
+  }
+
+  private goTo(index: number, inVideo: number, play: boolean) {
+    const part = this.parts[index]!;
+    if (index !== this.index) {
+      this.index = index;
+      this.callbacks.onPartChange?.(index);
+    }
+    if (part.video.id === this.loadedId) {
+      this.yt.seekTo(inVideo, true);
+      if (play) this.yt.playVideo();
+      return;
+    }
+    this.loadedId = part.video.id;
+    this.loadingAt = inVideo;
+    if (play) this.yt.loadVideoById({ videoId: part.video.id, startSeconds: inVideo });
+    else this.yt.cueVideoById({ videoId: part.video.id, startSeconds: inVideo });
   }
 }
