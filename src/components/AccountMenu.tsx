@@ -6,6 +6,7 @@ import {
   LogOut,
   MonitorSmartphone,
   UserRoundPen,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -14,6 +15,7 @@ import { createPortal } from "react-dom";
 
 import { useOnline } from "@/hooks/useOnline";
 import { useTheme } from "@/hooks/useTheme";
+import { useBandmates } from "@/lib/bandmates";
 
 import { useAuth } from "./AuthProvider";
 import { Avatar } from "./Avatar";
@@ -24,10 +26,11 @@ import { primaryButton, secondaryButton } from "./ui";
 /**
  * The avatar in the app header, opening the account menu: your profile, theme, the
  * password for signing in without Google, and signing out (here, or everywhere else).
- * A dot on the avatar asks for a name until one is set.
+ * A dot on the avatar asks for a name until one is set, and shows bandmate requests.
  */
 export function AccountMenu() {
-  const { profile, borrowedUntil, signOut, signOutOtherDevices } = useAuth();
+  const { user, profile, borrowedUntil, signOut, signOutOtherDevices } = useAuth();
+  const requests = useBandmates(user?.id).incoming.length;
   const navigate = useNavigate();
   const { theme, toggle } = useTheme();
   const online = useOnline();
@@ -86,7 +89,7 @@ export function AccountMenu() {
           className="relative flex size-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-stone-200 aria-expanded:ring-4 aria-expanded:ring-amber-500/40 dark:hover:ring-stone-800"
         >
           <Avatar src={profile?.avatarUrl} name={profile?.name} className="size-9 text-sm" />
-          {profile?.needsName && (
+          {(profile?.needsName || requests > 0) && (
             <span className="absolute top-0 right-0 size-3 rounded-full bg-amber-500 ring-2 ring-white dark:ring-stone-950" />
           )}
         </button>
@@ -138,6 +141,18 @@ export function AccountMenu() {
               highlight={profile?.needsName}
             >
               {profile?.needsName ? "Add your name…" : "Profile"}
+            </MenuItem>
+            <MenuItem
+              icon={UsersRound}
+              onClick={() => {
+                setOpen(false);
+                navigate("/bandmates");
+              }}
+              highlight={requests > 0}
+            >
+              {requests > 0
+                ? `Bandmates · ${requests} ${requests === 1 ? "request" : "requests"}`
+                : "Bandmates"}
             </MenuItem>
 
             <Separator />

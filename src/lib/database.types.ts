@@ -66,6 +66,8 @@ export type SetlistShareRow = {
   email: string;
   /** The owner's name as the bandmate sees it, copied when inviting. */
   owner_name: string;
+  /** The account with that email, set by the database; null until there is one. */
+  recipient_id: string | null;
   created_at: string;
   /** When the bandmate first opened it; null while it's new to them. */
   seen_at: string | null;
@@ -86,6 +88,8 @@ export type SongShareRow = {
   email: string;
   /** The owner's name as the bandmate sees it, copied when inviting. */
   owner_name: string;
+  /** The account with that email, set by the database; null until there is one. */
+  recipient_id: string | null;
   created_at: string;
   /** When the bandmate first opened it; null while it's new to them. */
   seen_at: string | null;
@@ -145,6 +149,22 @@ export type ProfileRow = {
   updated_at: string;
 };
 
+/**
+ * Two bandmates, or a request between them: one row per pair, pending until the
+ * person asked accepts. Deleting it declines, cancels or removes.
+ */
+export type BandmateRow = {
+  requester_id: string;
+  addressee_id: string;
+  status: "pending" | "accepted";
+  created_at: string;
+  /** Set by the database when accepted. */
+  accepted_at: string | null;
+};
+
+/** What finding people by name returns: what a profile shows, never an email. */
+export type PersonResult = Pick<ProfileRow, "id" | "first_name" | "last_name" | "avatar_url">;
+
 type Generated = "id" | "user_id" | "created_at" | "updated_at";
 
 /** Required columns as in Row; columns with database defaults are optional. */
@@ -179,17 +199,21 @@ export type Database = {
       >;
       setlists: Table<SetlistRow, "archived_at" | "notes">;
       setlist_songs: Table<SetlistSongRow, "singer" | "intro">;
-      setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at">;
+      setlist_shares: Table<SetlistShareRow, "owner_id" | "owner_name" | "seen_at" | "recipient_id">;
       app_admins: Table<AppAdminRow>;
-      song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at">;
+      song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at" | "recipient_id">;
       song_folders: Table<SongFolderRow, "user_id">;
       song_folder_items: Table<SongFolderItemRow, "user_id">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
+      bandmates: Table<BandmateRow, "requester_id" | "status" | "accepted_at">;
       profiles: Table<ProfileRow, "first_name" | "last_name" | "avatar_url">;
       stem_jobs: Table<StemJobRow, "status" | "replicate_id" | "error" | "finished_at">;
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      search_people: { Args: { query: string }; Returns: PersonResult[] };
+      bandmate_email: { Args: { bandmate: string }; Returns: string | null };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };
