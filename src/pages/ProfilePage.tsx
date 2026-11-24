@@ -108,11 +108,8 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <form onSubmit={submit} className="mt-8" aria-labelledby="profile-name">
-        <h2 id="profile-name" className="text-sm font-semibold text-stone-500 dark:text-stone-400">
-          Name
-        </h2>
-        <div className="mt-2 flex gap-3">
+      <form onSubmit={submit} className="mt-8">
+        <div className="flex gap-3">
           <label className="block min-w-0 flex-1">
             <span className={labelText}>First name</span>
             <input
