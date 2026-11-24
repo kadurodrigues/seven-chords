@@ -1,17 +1,31 @@
-import { CircleCheck } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  KeyRound,
+  MonitorSmartphone,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { HeaderBack } from "@/components/AppHeader";
 import { useAuth } from "@/components/AuthProvider";
 import { Avatar } from "@/components/Avatar";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { PasswordDialog } from "@/components/PasswordDialog";
 import { field, primaryButton } from "@/components/ui";
 import { MAX_NAME, cleanName, fullName, useMyProfile, useSaveProfile } from "@/lib/profiles";
 
 const labelText = "mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300";
 
-/** /profile: the first and last name bandmates see instead of your email. */
+/**
+ * /profile: the first and last name bandmates see instead of your email, and how
+ * you sign in: a password for devices without Google, and signing out elsewhere.
+ */
 export function ProfilePage() {
-  const { user, profile } = useAuth();
+  const { user, profile, signOutOtherDevices } = useAuth();
+  const { confirm, dialog } = useConfirm();
+  const [settingPassword, setSettingPassword] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const saved = useMyProfile(user?.id);
   const save = useSaveProfile(user?.id);
   const [firstName, setFirstName] = useState("");
@@ -27,6 +41,26 @@ export function ProfilePage() {
     setFirstName(loaded.first_name);
     setLastName(loaded.last_name);
   }
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const signOutOthers = async () => {
+    const confirmed = await confirm({
+      title: "Sign out of other devices?",
+      message:
+        "Every other phone, tablet and computer signed in to Seven Chords is signed out within the hour. This one stays signed in.",
+      confirmLabel: "Sign out others",
+    });
+    if (!confirmed) return;
+    const error = await signOutOtherDevices();
+    setNotice(
+      error ? `Couldn't sign out other devices: ${error}` : "Other devices are signed out.",
+    );
+  };
 
   useEffect(() => {
     if (!done) return;
@@ -114,11 +148,7 @@ export function ProfilePage() {
         )}
         {error && <p className="text-red-600 dark:text-red-400">{error}</p>}
         <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            className={primaryButton}
-            disabled={save.isPending || unavailable}
-          >
+          <button type="submit" className={primaryButton} disabled={save.isPending || unavailable}>
             {save.isPending ? "Saving…" : "Save"}
           </button>
           {done && (
@@ -131,6 +161,72 @@ export function ProfilePage() {
           )}
         </div>
       </form>
+
+      <section className="mt-10">
+        <h2 className="text-sm font-semibold text-stone-500 dark:text-stone-400">Signing in</h2>
+        <ul className="mt-2 divide-y divide-stone-200 overflow-hidden rounded-2xl border border-stone-200 dark:divide-stone-800 dark:border-stone-800">
+          <SettingRow
+            icon={KeyRound}
+            title="Set a password"
+            detail="For devices where you'd rather not use Google. Same account, same songs."
+            onClick={() => setSettingPassword(true)}
+          />
+          <SettingRow
+            icon={MonitorSmartphone}
+            title="Sign out of other devices"
+            detail="E.g. one left signed in after a gig. This one stays signed in."
+            onClick={() => void signOutOthers()}
+          />
+        </ul>
+      </section>
+
+      {settingPassword && (
+        <PasswordDialog
+          email={profile?.email ?? null}
+          onDone={(message) => {
+            setSettingPassword(false);
+            if (message) setNotice(message);
+          }}
+        />
+      )}
+      {dialog}
+      {notice && (
+        <p
+          role="status"
+          className="fixed inset-x-4 bottom-6 z-[70] mx-auto w-fit max-w-sm rounded-full bg-stone-900 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl dark:bg-stone-100 dark:text-stone-900"
+        >
+          {notice}
+        </p>
+      )}
     </main>
+  );
+}
+
+function SettingRow({
+  icon: Icon,
+  title,
+  detail,
+  onClick,
+}: {
+  icon: LucideIcon;
+  title: string;
+  detail: string;
+  onClick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-stone-50 dark:hover:bg-stone-900"
+      >
+        <Icon className="size-5 shrink-0 text-stone-500" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{title}</span>
+          <span className="block text-sm text-stone-500 dark:text-stone-400">{detail}</span>
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-stone-400" aria-hidden />
+      </button>
+    </li>
   );
 }
