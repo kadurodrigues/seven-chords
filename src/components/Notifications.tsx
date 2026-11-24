@@ -4,7 +4,13 @@ import { Link, useNavigate } from "react-router";
 
 import { useUserId } from "@/hooks/useOwned";
 import { personName, useAcceptBandmate, useBandmates, useEndBandmate } from "@/lib/bandmates";
-import { gigsOnSameDay, useAnswerInvitation, useGigInvitations } from "@/lib/invitations";
+import {
+  gigsOnSameDay,
+  useAnswerInvitation,
+  useDismissDeparture,
+  useGigDepartures,
+  useGigInvitations,
+} from "@/lib/invitations";
 import { formatGigDate, useSetlists } from "@/lib/setlists";
 import { useMarkSongShareSeen, useSongShares } from "@/lib/songShares";
 import { useSongs } from "@/lib/songs";
@@ -19,7 +25,7 @@ const decline =
 /**
  * The bell in the app header: gig invitations to accept or decline (warning when
  * you're already on another gig that day), bandmate requests, and songs newly
- * shared with you. A count on the bell says how many are waiting.
+ * shared with you, and bandmates who left one of your gigs. A count on the bell says how many are waiting.
  */
 export function Notifications() {
   const me = useUserId();
@@ -39,9 +45,16 @@ export function Notifications() {
     return share.owner_id !== me && !share.seen_at && song ? [{ share, song }] : [];
   });
   const markSongSeen = useMarkSongShareSeen();
+  const departures = useGigDepartures().data ?? [];
+  const dismissDeparture = useDismissDeparture();
 
-  const count = invitations.length + incoming.length + newSongs.length;
-  const error = (answer.error ?? acceptBandmate.error ?? endBandmate.error)?.message;
+  const count = invitations.length + incoming.length + newSongs.length + departures.length;
+  const error = (
+    answer.error ??
+    acceptBandmate.error ??
+    endBandmate.error ??
+    dismissDeparture.error
+  )?.message;
 
   useEffect(() => {
     if (!open) return;
@@ -180,6 +193,38 @@ export function Notifications() {
                     Decline
                   </button>
                 </div>
+              </Item>
+            ))}
+
+            {departures.map((departure) => (
+              <Item
+                key={departure.id}
+                avatar={
+                  <Avatar
+                    src={departure.person_avatar}
+                    name={departure.person_name}
+                    className="size-10 text-base"
+                  />
+                }
+                onDismiss={() => dismissDeparture.mutate(departure)}
+              >
+                <p>
+                  <strong>{departure.person_name || "A bandmate"}</strong> left{" "}
+                  <strong>{departure.name}</strong>
+                </p>
+                <p className="text-sm text-stone-500 dark:text-stone-400">
+                  {formatGigDate(departure.gig_date)}
+                </p>
+                <Link
+                  to={`/setlists/${departure.setlist_id}`}
+                  onClick={() => {
+                    setOpen(false);
+                    dismissDeparture.mutate(departure);
+                  }}
+                  className={`${accept} mt-2`}
+                >
+                  Open gig
+                </Link>
               </Item>
             ))}
 
