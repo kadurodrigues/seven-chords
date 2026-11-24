@@ -36,8 +36,10 @@ export function Home() {
   const songCount = useLibrary().data?.length;
   const setlistCount = useSetlists().data?.length;
   const me = useUserId();
-  // A setlist a bandmate shared that you haven't opened yet.
-  const newShare = useShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
+  // A gig you accepted but haven't opened yet. (Open invitations are in the bell.)
+  const newShare = useShares().data?.some(
+    (s) => s.owner_id !== me && s.status === "accepted" && !s.seen_at,
+  );
   // Likewise a song shared on its own.
   const newSongShare = useSongShares().data?.some((s) => s.owner_id !== me && !s.seen_at);
 
