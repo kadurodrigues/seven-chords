@@ -74,18 +74,20 @@ export type SetlistSongRow = {
 };
 
 /**
- * A bandmate invited to a setlist (a gig), by the email they sign in with. It opens
- * for them once they accept.
+ * A bandmate invited to a setlist (a gig). It opens for them once they accept.
  */
 export type SetlistShareRow = {
   id: string;
   setlist_id: string;
   owner_id: string;
-  /** Lower-case. */
-  email: string;
+  /**
+   * Only on an invitation sent by email before sharing went bandmates-only, while
+   * it waits for that person to sign up (lower-case); null otherwise.
+   */
+  email: string | null;
   /** The owner's name as the bandmate sees it, copied when inviting. */
   owner_name: string;
-  /** The account with that email, set by the database; null until there is one. */
+  /** The bandmate's account; null only on an email invitation still waiting. */
   recipient_id: string | null;
   created_at: string;
   /** When the bandmate first opened it; null while it's new to them. */
@@ -102,16 +104,19 @@ export type AppAdminRow = {
   created_at: string;
 };
 
-/** A bandmate invited to a single song, by the email they sign in with. */
+/** A single song shared with a bandmate. */
 export type SongShareRow = {
   id: string;
   song_id: string;
   owner_id: string;
-  /** Lower-case. */
-  email: string;
+  /**
+   * Only on an invitation sent by email before sharing went bandmates-only, while
+   * it waits for that person to sign up (lower-case); null otherwise.
+   */
+  email: string | null;
   /** The owner's name as the bandmate sees it, copied when inviting. */
   owner_name: string;
-  /** The account with that email, set by the database; null until there is one. */
+  /** The bandmate's account; null only on an email invitation still waiting. */
   recipient_id: string | null;
   created_at: string;
   /** When the bandmate first opened it; null while it's new to them. */
@@ -266,10 +271,13 @@ export type Database = {
       setlist_songs: Table<SetlistSongRow, "singer" | "intro">;
       setlist_shares: Table<
         SetlistShareRow,
-        "owner_id" | "owner_name" | "seen_at" | "recipient_id" | "status" | "responded_at"
+        "owner_id" | "owner_name" | "email" | "seen_at" | "recipient_id" | "status" | "responded_at"
       >;
       app_admins: Table<AppAdminRow>;
-      song_shares: Table<SongShareRow, "owner_id" | "owner_name" | "seen_at" | "recipient_id">;
+      song_shares: Table<
+        SongShareRow,
+        "owner_id" | "owner_name" | "email" | "seen_at" | "recipient_id"
+      >;
       song_folders: Table<SongFolderRow, "user_id">;
       song_folder_items: Table<SongFolderItemRow, "user_id">;
       song_settings: Table<SongSettingsRow, "transpose" | "capo">;
@@ -281,7 +289,6 @@ export type Database = {
     Views: { [_ in never]: never };
     Functions: {
       search_people: { Args: { query: string }; Returns: PersonResult[] };
-      bandmate_email: { Args: { bandmate: string }; Returns: string | null };
       my_gig_invitations: { Args: Record<PropertyKey, never>; Returns: GigInvitation[] };
       gig_members: { Args: { setlist: string }; Returns: GigMember[] };
       my_gig_departures: { Args: Record<PropertyKey, never>; Returns: GigDeparture[] };

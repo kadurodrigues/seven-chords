@@ -7,7 +7,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { SongShareRow } from "./database.types";
-import { normalizeEmail } from "./shares";
 import { songsKey, type Song } from "./songs";
 import { supabase } from "./supabase";
 
@@ -29,17 +28,20 @@ export function useSongShares() {
 export function useInviteToSong() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (invite: { songId: string; email: string; ownerName: string }) => {
-      const email = normalizeEmail(invite.email);
+    mutationFn: async (invite: { songId: string; bandmateId: string; ownerName: string }) => {
       const { data, error } = await supabase
         .from("song_shares")
-        .insert({ song_id: invite.songId, email, owner_name: invite.ownerName })
+        .insert({
+          song_id: invite.songId,
+          recipient_id: invite.bandmateId,
+          owner_name: invite.ownerName,
+        })
         .select()
         .single();
       if (error)
         throw new Error(
           error.code === "23505"
-            ? `${email} already has this song.`
+            ? "They already have this song."
             : `Couldn't share it: ${error.message}`,
         );
       return data;
