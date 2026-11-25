@@ -17,7 +17,7 @@ on a music stand.
   each from its own start to its own end time. The page follows it like a recording.
 - Group songs into setlists by gig name and date, with notes, who sings each song and
   which instrument starts it; and songs into folders.
-- Play with bandmates: find them by name, invite them to a gig (they accept or decline,
+- Play with bandmates: find them by name and add them, then invite them to a gig (they accept or decline,
   warned when they're already playing elsewhere that day) or share a single song. A bell
   in the header brings invitations, bandmate requests and newly shared songs.
 
@@ -40,9 +40,6 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
    and what bandmates share with it.
    - Keep the Email provider enabled (same page as Google), with "Confirm email" on, and
      "Allow new users to sign up" on (Authentication → Sign In / Providers).
-   - Optional, to make sign-up invite-only (only an email a gig or song was shared with can
-     create an account): sign in once yourself first, then switch on Authentication →
-     Hooks → "Before User Created" → Postgres function `public.hook_invite_only_signup`.
    - Supabase's own email sender only reaches the project's team, so set up custom SMTP
      (Authentication → Emails → SMTP settings). With Gmail: turn on 2-Step Verification
      on the Google account, create an app password, and use host `smtp.gmail.com`,
