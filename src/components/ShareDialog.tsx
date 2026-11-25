@@ -1,10 +1,9 @@
 import { createPortal } from "react-dom";
 import { Ban, Check, CircleCheck, Clock, UsersRound, X } from "lucide-react";
 import { Link } from "react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 
 import {
-  bandmateEmail,
   personName,
   useBandmates,
   usePeople,
@@ -12,39 +11,39 @@ import {
   type Person as Bandmate,
 } from "@/lib/bandmates";
 import type { Setlist } from "@/lib/setlists";
-import { looksLikeEmail, normalizeEmail, useInvite, useRemoveShare, useShares } from "@/lib/shares";
+import { useInvite, useRemoveShare, useShares } from "@/lib/shares";
 import { useInviteToSong, useSongShares } from "@/lib/songShares";
 import type { Song } from "@/lib/songs";
 
 import { useAuth } from "./AuthProvider";
 import { Avatar } from "./Avatar";
 import { useConfirm } from "./ConfirmDialog";
-import { field, iconButton, primaryButton } from "./ui";
+import { iconButton } from "./ui";
 
 /**
- * Who's invited to a gig (a setlist): invite a bandmate by name or anyone by email,
- * see who's going, still to answer or declined, and take someone off.
+ * Who's invited to a gig (a setlist): invite bandmates, see who's going, still to
+ * answer or declined, and take someone off.
  */
 export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: () => void }) {
   const shares = useShares();
   const invite = useInvite();
   const remove = useRemoveShare();
-  const inviteEmail = (email: string, ownerName: string) =>
-    invite.mutateAsync({ setlistId: setlist.id, email, ownerName });
+  const inviteBandmate = (bandmateId: string, ownerName: string) =>
+    invite.mutateAsync({ setlistId: setlist.id, bandmateId, ownerName });
   return (
     <SharePeople
       name={setlist.name}
       noun="setlist"
       words={INVITE}
-      intro="They can accept or decline. Once they accept, they can open and play it on their own devices, but not change it."
+      intro="View only, once they accept."
       people={shares.data?.filter((s) => s.setlist_id === setlist.id) ?? []}
-      invite={inviteEmail}
-      inviting={invite.isPending}
+      invite={inviteBandmate}
       remove={(share) => remove.mutate({ share, leaving: false })}
       // Declined: a fresh invitation, to answer again.
       reinvite={async (share, ownerName) => {
+        if (!share.recipient_id) return;
         await remove.mutateAsync({ share, leaving: false });
-        await inviteEmail(share.email, ownerName);
+        await inviteBandmate(share.recipient_id, ownerName);
       }}
       error={invite.error?.message ?? remove.error?.message}
       onClose={onClose}
@@ -87,11 +86,12 @@ export function SongShareDialog({ song, onClose }: { song: Song; onClose: () => 
       name={song.title}
       noun="song"
       words={SHARE}
-      intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it. Once shared, it stays shared."
+      intro="View only. Once shared, it stays shared."
       // Only to say "already has this song", never shown.
       people={shares.data?.filter((s) => s.song_id === song.id) ?? []}
-      invite={(email, ownerName) => invite.mutateAsync({ songId: song.id, email, ownerName })}
-      inviting={invite.isPending}
+      invite={(bandmateId, ownerName) =>
+        invite.mutateAsync({ songId: song.id, bandmateId, ownerName })
+      }
       error={invite.error?.message}
       onClose={onClose}
     />
@@ -104,8 +104,9 @@ function fullNameOf(person: Bandmate | undefined): string | null {
 
 interface Person {
   id: string;
-  email: string;
-  /** The account behind the email, once there is one: shows their name. */
+  /** Only on an invitation sent by email before sharing went bandmates-only, still waiting. */
+  email: string | null;
+  /** Their account: shows their name. */
   recipient_id: string | null;
   seen_at: string | null;
   /** For invitations: their answer. */
@@ -138,7 +139,6 @@ function SharePeople<P extends Person>({
   intro,
   people,
   invite,
-  inviting,
   remove,
   reinvite,
   error: failure,
@@ -149,8 +149,7 @@ function SharePeople<P extends Person>({
   words: Words;
   intro: string;
   people: P[];
-  invite: (email: string, ownerName: string) => Promise<unknown>;
-  inviting: boolean;
+  invite: (bandmateId: string, ownerName: string) => Promise<unknown>;
   /** Lists who has it, each with Remove. Left out, the dialog only sends. */
   remove?: (person: P) => void;
   /** Asks again someone who declined. */
@@ -163,7 +162,6 @@ function SharePeople<P extends Person>({
   const { bandmates } = useBandmates(user?.id);
   const names = usePeople().data;
   const refresh = useRefreshAfterShare();
-  const [email, setEmail] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   /** Who it was just shared with, confirmed until the next share starts. */
   const [sharedWith, setSharedWith] = useState<string | null>(null);
@@ -171,12 +169,14 @@ function SharePeople<P extends Person>({
   const [sharing, setSharing] = useState<string | null>(null);
   const ownerName = profile?.name ?? profile?.email?.split("@")[0] ?? "";
 
-  /** Their name when their account is known, otherwise the email it went to. */
+  /** Their name, or the email an old invitation still waiting went to. */
   const nameOf = (share: P) =>
-    (share.recipient_id && fullNameOf(names?.get(share.recipient_id))) || share.email;
+    (share.recipient_id && fullNameOf(names?.get(share.recipient_id))) ||
+    share.email ||
+    "A former bandmate";
   const shareOf = (bandmate: Bandmate) => people.find((s) => s.recipient_id === bandmate.id);
-  // Bandmates who have it are marked in the bandmate list; the rest (shared by email
-  // with someone who isn't a bandmate, or has no account yet) are listed below it.
+  // Bandmates who have it are marked in the bandmate list; the rest (someone no longer
+  // a bandmate, or an old email invitation still waiting) are listed below it.
   const others = people.filter((s) => !bandmates.some((b) => b.id === s.recipient_id));
 
   const shareWithBandmate = async (bandmate: Bandmate) => {
@@ -186,7 +186,7 @@ function SharePeople<P extends Person>({
     try {
       const declined = shareOf(bandmate);
       if (declined && reinvite) await reinvite(declined, ownerName);
-      else await invite(await bandmateEmail(bandmate.id), ownerName);
+      else await invite(bandmate.id, ownerName);
       setSharedWith(personName(bandmate));
     } catch (e) {
       setProblem(e instanceof Error ? e.message : `Couldn't ${words.verb.toLowerCase()} them.`);
@@ -194,25 +194,6 @@ function SharePeople<P extends Person>({
       setSharing(null);
       refresh();
     }
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const address = normalizeEmail(email);
-    if (!looksLikeEmail(address)) return setProblem("Type the email your bandmate signs in with.");
-    if (address === normalizeEmail(profile?.email ?? ""))
-      return setProblem("That's your own email. Use a bandmate's.");
-    if (people.some((s) => s.email === address))
-      return setProblem(`${address} already has this ${noun}.`);
-    setProblem(null);
-    const added = await invite(address, ownerName).then(
-      () => true,
-      () => false,
-    );
-    if (!added) return;
-    setEmail("");
-    setSharedWith(address);
-    refresh();
   };
 
   const stopSharing = async (share: P) => {
@@ -327,39 +308,12 @@ function SharePeople<P extends Person>({
               >
                 Add bandmates
               </Link>{" "}
-              to {words.verb.toLowerCase()} them by picking their name.
+              to {words.verb.toLowerCase()} them: find them by name, and once they accept you can{" "}
+              {words.verb.toLowerCase()} with them here.
             </span>
           </p>
         )}
 
-        <h3 className="mt-4 text-sm font-semibold text-stone-500 dark:text-stone-400">
-          {bandmates.length > 0 ? "Or by email" : "By email"}
-        </h3>
-        <form onSubmit={submit} className="mt-1 flex gap-2">
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">Bandmate's email</span>
-            <input
-              className={field}
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setProblem(null);
-                setSharedWith(null);
-              }}
-              placeholder="The email they sign in with"
-              autoComplete="off"
-              autoCapitalize="none"
-              maxLength={320}
-              aria-invalid={Boolean(problem)}
-              // With bandmates to pick from, no keyboard popping up over them.
-              autoFocus={bandmates.length === 0}
-            />
-          </label>
-          <button type="submit" className={primaryButton} disabled={inviting}>
-            {inviting && !sharing ? words.doing : words.verb}
-          </button>
-        </form>
         {error ? (
           <p className="mt-2 text-red-600 dark:text-red-400">{error}</p>
         ) : (
@@ -379,7 +333,7 @@ function SharePeople<P extends Person>({
         {remove && others.length > 0 && (
           <section className="mt-5">
             <h3 className="text-sm font-semibold text-stone-500 dark:text-stone-400">
-              {noun === "setlist" ? "Invited by email" : "Shared with"}
+              {noun === "setlist" ? "Also invited" : "Also shared with"}
             </h3>
             <ul className="mt-1">
               {others.map((share) => (

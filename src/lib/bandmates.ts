@@ -181,17 +181,6 @@ export function useEndBandmate(me: string | undefined) {
   });
 }
 
-/**
- * A bandmate's email, to share with them by name. Shares are still matched by
- * email; the database only gives it out to an accepted bandmate.
- */
-export async function bandmateEmail(personId: string): Promise<string> {
-  const { data, error } = await supabase.rpc("bandmate_email", { bandmate: personId });
-  if (error) throw new Error(`Couldn't share it: ${error.message}`);
-  if (!data) throw new Error("You can only share by name with an accepted bandmate.");
-  return data;
-}
-
 /** After sharing: the new recipient's name may have become readable. */
 export function useRefreshAfterShare() {
   const queryClient = useQueryClient();

@@ -1,4 +1,4 @@
-// Setlists shared with bandmates, view only. One query has both directions: the
+// Setlists shared with bandmates (and only bandmates, by account), view only. One query has both directions: the
 // people you invited to your setlists, and the setlists others shared with you.
 // Before the sharing migration has run it fails, and there's simply nothing shared.
 
@@ -24,47 +24,24 @@ export function useShares() {
   });
 }
 
-/** Lower-cased and trimmed, as invites are stored and matched. */
-export function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-export function looksLikeEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-/**
- * Emails typed into one box, separated by commas, semicolons, spaces or new lines:
- * normalized, without repeats, and split into ones that look like emails and ones
- * that don't.
- */
-export function parseEmails(text: string): { valid: string[]; invalid: string[] } {
-  const all = [
-    ...new Set(
-      text
-        .split(/[\s,;]+/)
-        .map(normalizeEmail)
-        .filter(Boolean),
-    ),
-  ];
-  return { valid: all.filter(looksLikeEmail), invalid: all.filter((e) => !looksLikeEmail(e)) };
-}
-
 export function useInvite() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (invite: { setlistId: string; email: string; ownerName: string }) => {
-      const email = normalizeEmail(invite.email);
+    mutationFn: async (invite: { setlistId: string; bandmateId: string; ownerName: string }) => {
       const { data, error } = await supabase
         .from("setlist_shares")
-        .insert({ setlist_id: invite.setlistId, email, owner_name: invite.ownerName })
+        .insert({
+          setlist_id: invite.setlistId,
+          recipient_id: invite.bandmateId,
+          owner_name: invite.ownerName,
+        })
         .select()
         .single();
       if (error)
         throw new Error(
           error.code === "23505"
-            ? `${email} already has this setlist.`
-            : `Couldn't share it: ${error.message}`,
+            ? "They're already invited."
+            : `Couldn't invite them: ${error.message}`,
         );
       return data;
     },

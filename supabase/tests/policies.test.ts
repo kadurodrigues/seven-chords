@@ -86,6 +86,14 @@ async function as(user: string | null, sql: string, params: unknown[] = []) {
   }
 }
 
+/** Makes two users accepted bandmates, as sharing with someone needs. */
+async function befriend(a: string, b: string) {
+  await db.query(
+    "insert into public.bandmates (requester_id, addressee_id, status, accepted_at) values ($1, $2, 'accepted', now()) on conflict do nothing",
+    [a, b],
+  );
+}
+
 beforeAll(async () => {
   await db.exec(SUPABASE_STUBS);
   for (const file of readdirSync(MIGRATIONS).sort()) {
@@ -96,6 +104,8 @@ beforeAll(async () => {
   await as(A, "insert into public.setlists (id, name, gig_date) values ($1, 'Gig', '2026-11-20')", [
     SETLIST_A,
   ]);
+  // Sharing is between bandmates; C stays a stranger.
+  await befriend(A, B);
 });
 
 describe("songs", () => {
@@ -238,24 +248,47 @@ describe("sharing a setlist", () => {
     expect(await rows(B, "select * from public.setlists where user_id = $1", [A])).toEqual([]);
   });
 
-  test("only the owner can invite, by lower-case email", async () => {
+  test("only the owner invites, only a bandmate, by account and never by email", async () => {
     await as(
       A,
-      "insert into public.setlist_shares (setlist_id, email, owner_name) values ($1, 'band@example.com', 'Ana')",
-      [GIG],
+      "insert into public.setlist_shares (setlist_id, recipient_id, owner_name) values ($1, $2, 'Ana')",
+      [GIG, B],
     );
+    expect(
+      await rows(A, "select email, recipient_id from public.setlist_shares where setlist_id = $1", [
+        GIG,
+      ]),
+    ).toEqual([{ email: null, recipient_id: B }]);
+    // An email, as an older version of the app sends, finds the account and isn't kept.
+    await as(A, "insert into public.setlist_shares (setlist_id, email) values ($1, $2)", [
+      OTHER,
+      "Band@Example.com",
+    ]);
+    expect(
+      await rows(A, "select email, recipient_id from public.setlist_shares where setlist_id = $1", [
+        OTHER,
+      ]),
+    ).toEqual([{ email: null, recipient_id: B }]);
+    await as(A, "delete from public.setlist_shares where setlist_id = $1", [OTHER]);
+    // Not a stranger, nor someone not on the app.
+    await expect(
+      as(A, "insert into public.setlist_shares (setlist_id, recipient_id) values ($1, $2)", [
+        OTHER,
+        C,
+      ]),
+    ).rejects.toThrow(/row-level security/);
     await expect(
       as(
         A,
-        "insert into public.setlist_shares (setlist_id, email) values ($1, 'Band@Example.com')",
+        "insert into public.setlist_shares (setlist_id, email) values ($1, 'nobody@example.com')",
         [OTHER],
       ),
-    ).rejects.toThrow(/check constraint/);
+    ).rejects.toThrow(/row-level security/);
     for (const user of [B, C])
       await expect(
-        as(user, "insert into public.setlist_shares (setlist_id, email) values ($1, $2)", [
+        as(user, "insert into public.setlist_shares (setlist_id, recipient_id) values ($1, $2)", [
           GIG,
-          EMAILS[C],
+          C,
         ]),
       ).rejects.toThrow(/row-level security/);
   });
@@ -317,6 +350,9 @@ describe("sharing a setlist", () => {
       { seen: true },
     ]);
     await expect(as(B, "update public.setlist_shares set email = $1", [EMAILS[C]])).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(as(B, "update public.setlist_shares set recipient_id = $1", [C])).rejects.toThrow(
       /permission denied/,
     );
   });
@@ -387,10 +423,10 @@ describe("invite-only sign-up", () => {
       "insert into public.setlists (id, name, gig_date) values ($1, 'Invites', '2099-12-01')",
       [GIG],
     );
-    await as(
-      A,
-      "insert into public.setlist_shares (setlist_id, email) values ($1, 'new@outlook.com')",
-      [GIG],
+    // Sent by email before sharing went bandmates-only, still waiting for its sign-up.
+    await db.query(
+      "insert into public.setlist_shares (setlist_id, owner_id, email) values ($1, $2, 'new@outlook.com')",
+      [GIG, A],
     );
   });
 
@@ -590,23 +626,24 @@ describe("sharing a single song", () => {
     expect(await files(B)).toEqual([]);
   });
 
-  test("only the owner can share a song, by lower-case email", async () => {
+  test("only the owner shares a song, only with a bandmate, by account", async () => {
     await as(
       A,
-      "insert into public.song_shares (song_id, email, owner_name) values ($1, 'band@example.com', 'Ana')",
-      [SONG],
+      "insert into public.song_shares (song_id, recipient_id, owner_name) values ($1, $2, 'Ana')",
+      [SONG, B],
     );
+    expect(
+      await rows(A, "select email from public.song_shares where song_id = $1", [SONG]),
+    ).toEqual([{ email: null }]);
     await expect(
-      as(A, "insert into public.song_shares (song_id, email) values ($1, 'Band@Example.com')", [
-        PRIVATE,
-      ]),
-    ).rejects.toThrow(/check constraint/);
+      as(A, "insert into public.song_shares (song_id, recipient_id) values ($1, $2)", [PRIVATE, C]),
+    ).rejects.toThrow(/row-level security/);
     // Not someone else's song, even by its owner's id.
     await expect(
-      as(B, "insert into public.song_shares (song_id, email) values ($1, $2)", [SONG, EMAILS[C]]),
+      as(B, "insert into public.song_shares (song_id, recipient_id) values ($1, $2)", [SONG, A]),
     ).rejects.toThrow(/row-level security/);
     await expect(
-      as(A, "insert into public.song_shares (song_id, email) values ($1, $2)", [SONG_B, EMAILS[C]]),
+      as(A, "insert into public.song_shares (song_id, recipient_id) values ($1, $2)", [SONG_B, B]),
     ).rejects.toThrow(/row-level security/);
   });
 
@@ -1058,12 +1095,10 @@ describe("bandmates", () => {
     await as(C, "update public.profiles set first_name = 'Carla', last_name = 'Nunes'");
   });
 
-  test("sharing so far made the owner and their bandmate bandmates", async () => {
-    const shares = await as(
-      A,
-      "select distinct recipient_id from public.setlist_shares where email = 'band@example.com'",
-    );
-    expect(shares.rows).toEqual([{ recipient_id: B }]);
+  test("shares name the bandmate's account, never their email", async () => {
+    const shares = await as(A, "select distinct email, recipient_id from public.setlist_shares");
+    expect(shares.rows).toContainEqual({ email: null, recipient_id: B });
+    expect(shares.rows.filter((r) => r.recipient_id !== null && r.email !== null)).toEqual([]);
     expect(await pairs(B)).toEqual([expect.objectContaining({ status: "accepted", dated: true })]);
   });
 
@@ -1136,13 +1171,9 @@ describe("bandmates", () => {
     await expect(search(null, "dia")).rejects.toThrow(/permission denied/);
   });
 
-  test("a bandmate's email is given only to an accepted bandmate", async () => {
-    const email = async (user: string, of: string) =>
-      (await as(user, "select public.bandmate_email($1) as email", [of])).rows[0]?.email;
-    expect(await email(C, D)).toBe("diana@example.com");
-    expect(await email(E, D)).toBeNull();
+  test("no one can look up a bandmate's email", async () => {
+    await expect(as(C, "select public.bandmate_email($1)", [D])).rejects.toThrow(/does not exist/);
     await as(E, "insert into public.bandmates (addressee_id) values ($1)", [D]);
-    expect(await email(E, D)).toBeNull();
   });
 
   test("a share sent before sign-up is claimed once the email is confirmed", async () => {
@@ -1151,10 +1182,10 @@ describe("bandmates", () => {
       "insert into public.setlists (id, name, gig_date) values ($1, 'Later', '2099-05-01')",
       [GIG],
     );
-    await as(
-      A,
-      "insert into public.setlist_shares (setlist_id, email) values ($1, 'late@example.com')",
-      [GIG],
+    // Sent by email before sharing went bandmates-only.
+    await db.query(
+      "insert into public.setlist_shares (setlist_id, owner_id, email) values ($1, $2, 'late@example.com')",
+      [GIG, A],
     );
     await db.query("insert into auth.users values ($1, '{}', 'Late@Example.com', null)", [LATE]);
     const recipient = async () =>
@@ -1163,6 +1194,10 @@ describe("bandmates", () => {
     expect(await recipient()).toBeNull();
     await db.query("update auth.users set email_confirmed_at = now() where id = $1", [LATE]);
     expect(await recipient()).toBe(LATE);
+    // Found, the email isn't kept.
+    expect(
+      (await as(A, "select email from public.setlist_shares where setlist_id = $1", [GIG])).rows,
+    ).toEqual([{ email: null }]);
     expect(await pairs(LATE)).toEqual([expect.objectContaining({ status: "accepted" })]);
   });
 
@@ -1196,6 +1231,8 @@ describe("gig invitations", () => {
       "insert into auth.users values ($1, $2, 'fred@example.com', now()), ($3, $4, 'gil@example.com', now())",
       [F, { first_name: "Fred" }, G, { first_name: "Gil" }],
     );
+    await befriend(A, F);
+    await befriend(G, A);
     await as(
       A,
       "insert into public.setlists (id, name, gig_date) values ($1, 'Rock Gig', '2099-06-06')",
@@ -1244,8 +1281,8 @@ describe("gig invitations", () => {
     ]);
     const shares = await as(
       A,
-      "select responded_at is not null as answered from public.setlist_shares where email = 'fred@example.com' and setlist_id = $1",
-      [GIG],
+      "select responded_at is not null as answered from public.setlist_shares where recipient_id = $1 and setlist_id = $2",
+      [F, GIG],
     );
     expect(shares.rows).toEqual([{ answered: true }]);
     expect(await members(F)).toEqual([
@@ -1261,8 +1298,7 @@ describe("gig invitations", () => {
     expect((await as(G, "select 1 from public.setlists where id = $1", [GIG])).rows).toEqual([]);
     expect(await members(G)).toEqual([]);
     expect(
-      (await as(A, "select status from public.setlist_shares where email = 'gil@example.com'"))
-        .rows,
+      (await as(A, "select status from public.setlist_shares where recipient_id = $1", [G])).rows,
     ).toEqual([{ status: "declined" }]);
   });
 
@@ -1341,6 +1377,8 @@ describe("shared songs in your own setlists", () => {
       "insert into auth.users values ($1, '{}', 'hugo@example.com', now()), ($2, '{}', 'ines@example.com', now()), ($3, '{}', 'joao@example.com', now())",
       [H, I, J],
     );
+    await befriend(H, I);
+    await befriend(I, J);
     await as(H, "insert into public.songs (id, title) values ($1, 'Shared'), ($2, 'In a gig')", [
       SONG,
       OTHER,

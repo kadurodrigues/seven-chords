@@ -1,10 +1,10 @@
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, UsersRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
-import { bandmateEmail, personName, useBandmates, useRefreshAfterShare } from "@/lib/bandmates";
+import { personName, useBandmates, useRefreshAfterShare } from "@/lib/bandmates";
 import { todayIso, useDeleteSetlist, useSaveSetlist, type Setlist } from "@/lib/setlists";
-import { normalizeEmail, parseEmails, useInvite } from "@/lib/shares";
+import { useInvite } from "@/lib/shares";
 
 import { useAuth } from "./AuthProvider";
 import { Avatar } from "./Avatar";
@@ -13,7 +13,7 @@ import { dangerButton, field, primaryButton, secondaryButton } from "./ui";
 
 /**
  * A setlist's gig name, date and notes, over the page: a new one (which then opens,
- * after inviting the bandmates picked or typed in), or an existing one, which can
+ * after inviting the bandmates picked), or an existing one, which can
  * also be deleted here.
  */
 export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose: () => void }) {
@@ -24,7 +24,6 @@ export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose
   const [name, setName] = useState(setlist?.name ?? "");
   const [date, setDate] = useState(setlist?.gig_date ?? todayIso());
   const [notes, setNotes] = useState(setlist?.notes ?? "");
-  const [emails, setEmails] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const invite = useInvite();
   const { user, profile } = useAuth();
@@ -44,11 +43,6 @@ export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const { valid, invalid } = canInvite ? parseEmails(emails) : { valid: [], invalid: [] };
-    const mine = normalizeEmail(profile?.email ?? "");
-    if (invalid.length) return setProblem(`These don't look like emails: ${invalid.join(", ")}.`);
-    if (mine && valid.includes(mine))
-      return setProblem("That's your own email. Use bandmates' emails.");
     setProblem(null);
 
     const saved = await save
@@ -63,22 +57,13 @@ export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose
     // A new setlist opens, ready for its songs, once it's shared with the bandmates.
     const ownerName = profile?.name ?? profile?.email?.split("@")[0] ?? "";
     const failed: string[] = [];
-    const chosen = bandmates.filter((b) => picked.has(b.id));
+    const chosen = canInvite ? bandmates.filter((b) => picked.has(b.id)) : [];
     for (const bandmate of chosen) {
-      await bandmateEmail(bandmate.id)
-        .then((email) =>
-          valid.includes(email)
-            ? undefined
-            : invite.mutateAsync({ setlistId: saved.id, email, ownerName }),
-        )
+      await invite
+        .mutateAsync({ setlistId: saved.id, bandmateId: bandmate.id, ownerName })
         .catch(() => failed.push(`${personName(bandmate)} couldn't be invited.`));
     }
-    for (const email of valid) {
-      await invite
-        .mutateAsync({ setlistId: saved.id, email, ownerName })
-        .catch((e: unknown) => failed.push(e instanceof Error ? e.message : email));
-    }
-    if (chosen.length || valid.length) refresh();
+    if (chosen.length) refresh();
     navigate(`/setlists/${saved.id}`, { state: failed.length ? { shareProblems: failed } : null });
   };
 
@@ -201,31 +186,20 @@ export function SetlistDialog({ setlist, onClose }: { setlist?: Setlist; onClose
             </div>
           </fieldset>
         )}
-        {canInvite && (
-          <label className="mt-4 block">
-            <span className="mb-1.5 block text-sm font-semibold text-stone-600 dark:text-stone-300">
-              {bandmates.length > 0 ? "Or invite by email" : "Invite by email"}{" "}
-              <span className="font-normal text-stone-400">(optional)</span>
+        {canInvite && bandmates.length === 0 && (
+          <p className="mt-4 flex items-center gap-2 text-sm text-stone-500 dark:text-stone-400">
+            <UsersRound className="size-4 shrink-0" aria-hidden />
+            <span>
+              Gigs are shared with bandmates.{" "}
+              <Link
+                to="/bandmates"
+                className="font-semibold text-amber-700 underline-offset-2 hover:underline dark:text-amber-400"
+              >
+                Add bandmates
+              </Link>{" "}
+              to invite them.
             </span>
-            <input
-              className={`${field} w-full`}
-              type="text"
-              inputMode="email"
-              value={emails}
-              onChange={(e) => {
-                setEmails(e.target.value);
-                setProblem(null);
-              }}
-              placeholder="Bandmates' emails, separated by commas"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-            <span className="mt-1 block text-xs text-stone-500 dark:text-stone-400">
-              The emails they sign in with. Once they accept, they can play the setlist, but not
-              change it.
-            </span>
-          </label>
+          </p>
         )}
         {error && (
           <p className="mt-3 text-red-600 dark:text-red-400" role="alert">
