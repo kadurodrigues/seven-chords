@@ -166,7 +166,7 @@ export function CapoPicker({
   };
 
   return (
-    <div className="w-72 max-w-full">
+    <div>
       <p className="mb-1 px-1 text-sm font-semibold text-stone-600 dark:text-stone-300">
         {soundingKey}: how to play it
       </p>

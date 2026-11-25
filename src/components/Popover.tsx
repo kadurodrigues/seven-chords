@@ -45,7 +45,9 @@ export function Popover({
       const rect = anchor.getBoundingClientRect();
       const fitsBelow = rect.bottom + GAP + box.height <= window.innerHeight - BOTTOM_BAR;
       const above = placement === "above" || (placement === "auto" && !fitsBelow);
-      const top = above ? rect.top - GAP - box.height : rect.bottom + GAP;
+      // Opened from the song's toolbar: clear of the whole bar, not just the button.
+      const bar = anchor.closest("[data-song-toolbar]")?.getBoundingClientRect();
+      const top = above ? (bar?.top ?? rect.top) - GAP - box.height : rect.bottom + GAP;
       const preferred =
         align === "end" ? rect.right - box.width : rect.left + rect.width / 2 - box.width / 2;
       const left = Math.min(Math.max(MARGIN, preferred), window.innerWidth - box.width - MARGIN);
@@ -54,9 +56,14 @@ export function Popover({
     place();
     window.addEventListener("scroll", place, { passive: true });
     window.addEventListener("resize", place);
+    // Content that grows (a section opening) moves it, so one above its control
+    // grows upward instead of under the toolbar.
+    const observer = new ResizeObserver(place);
+    observer.observe(ref.current!);
     return () => {
       window.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
+      observer.disconnect();
     };
   }, [anchor, placement, align]);
 
