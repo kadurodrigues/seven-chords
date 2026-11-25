@@ -63,14 +63,11 @@ export interface YouTubePart {
 }
 
 /**
- * The song's YouTube parts in playing order: its saved parts, else its single link.
- * Broken links are skipped, and nothing plays after a part with no end.
+ * A song's saved YouTube parts (its `youtube_parts`) ready to play, in order. Broken
+ * links are skipped, and nothing plays after a part with no end.
  */
-export function readYouTubeParts(song: {
-  youtube_parts?: unknown;
-  youtube_url?: string | null;
-}): YouTubePart[] {
-  const rows: unknown[] = Array.isArray(song.youtube_parts) ? song.youtube_parts : [];
+export function readYouTubeParts(saved: unknown): YouTubePart[] {
+  const rows: unknown[] = Array.isArray(saved) ? saved : [];
   const parts: YouTubePart[] = [];
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
@@ -86,9 +83,7 @@ export function readYouTubeParts(song: {
     });
     if (parts.at(-1)!.end === null) break;
   }
-  if (parts.length > 0) return parts;
-  const video = parseYouTube(song.youtube_url ?? "");
-  return video ? [{ video, start: video.start, end: null, name: "" }] : [];
+  return parts;
 }
 
 /**

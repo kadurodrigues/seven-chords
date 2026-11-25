@@ -77,18 +77,19 @@ const part = (url: string, start: number | null, end: number | null, name = "") 
 });
 
 describe("readYouTubeParts", () => {
-  it("falls back to the single link, keeping its start", () => {
-    expect(readYouTubeParts({ youtube_parts: [], youtube_url: link(A, "?t=30") })).toEqual([
+  it("reads a single link, keeping its start, and nothing from nothing", () => {
+    expect(readYouTubeParts([part(link(A, "?t=30"), null, null)])).toEqual([
       { video: { id: A, start: 30 }, start: 30, end: null, name: "" },
     ]);
-    expect(readYouTubeParts({ youtube_url: "" })).toEqual([]);
+    expect(readYouTubeParts([])).toEqual([]);
+    expect(readYouTubeParts(null)).toEqual([]);
   });
 
   it("reads the parts in order; a null start is the link's own", () => {
-    const parts = readYouTubeParts({
-      youtube_parts: [part(link(A, "?t=5"), null, 272, " Wonderwall "), part(link(B), 152, null)],
-      youtube_url: link(A),
-    });
+    const parts = readYouTubeParts([
+      part(link(A, "?t=5"), null, 272, " Wonderwall "),
+      part(link(B), 152, null),
+    ]);
     expect(parts.map((p) => [p.video.id, p.start, p.end, p.name])).toEqual([
       [A, 5, 272, "Wonderwall"],
       [B, 152, null, ""],
@@ -96,23 +97,23 @@ describe("readYouTubeParts", () => {
   });
 
   it("skips broken parts, drops an end before the start, and stops after an open end", () => {
-    const parts = readYouTubeParts({
-      youtube_parts: [
-        part("not a link", 0, 10),
-        part(link(A), 50, 20),
-        part(link(B), 0, 100),
-        "junk",
-      ],
-    });
+    const parts = readYouTubeParts([
+      part("not a link", 0, 10),
+      part(link(A), 50, 20),
+      part(link(B), 0, 100),
+      "junk",
+    ]);
     expect(parts.map((p) => [p.video.id, p.end])).toEqual([[A, null]]);
   });
 });
 
 describe("the medley timeline", () => {
   // The example from the plan: A to 4:32, then B from 2:32 to 5:00, then C from 0:10.
-  const parts = readYouTubeParts({
-    youtube_parts: [part(link(A), 0, 272), part(link(B), 152, 300), part(link(C), 10, null)],
-  });
+  const parts = readYouTubeParts([
+    part(link(A), 0, 272),
+    part(link(B), 152, 300),
+    part(link(C), 10, null),
+  ]);
   const offsets = partOffsets(parts);
 
   it("carries each part on from where the one before ended", () => {
@@ -130,7 +131,7 @@ describe("the medley timeline", () => {
   });
 
   it("gives a single video its own times", () => {
-    const single = readYouTubeParts({ youtube_url: link(A, "?t=30") });
+    const single = readYouTubeParts([part(link(A, "?t=30"), null, null)]);
     expect(partOffsets(single)).toEqual([0]);
     expect(partAt(single, [0], 100)).toBe(0);
   });
@@ -258,9 +259,11 @@ describe("playing a medley", () => {
     return { player: player!, yt: FakeYTPlayer.last, events, dispose };
   }
 
-  const medley = readYouTubeParts({
-    youtube_parts: [part(link(A), 0, 272), part(link(B), 152, 300), part(link(C), 10, null)],
-  });
+  const medley = readYouTubeParts([
+    part(link(A), 0, 272),
+    part(link(B), 152, 300),
+    part(link(C), 10, null),
+  ]);
 
   it("stops each part at its end and carries on with the next", async () => {
     const { player, yt, events } = await mount(medley);
@@ -300,9 +303,7 @@ describe("playing a medley", () => {
   });
 
   it("seeks within the video when parts share it", async () => {
-    const same = readYouTubeParts({
-      youtube_parts: [part(link(A), 0, 60), part(link(A), 120, null)],
-    });
+    const same = readYouTubeParts([part(link(A), 0, 60), part(link(A), 120, null)]);
     const { player, yt } = await mount(same);
     player.play();
     yt.time = 60;
@@ -312,7 +313,7 @@ describe("playing a medley", () => {
   });
 
   it("plays a single video as before", async () => {
-    const { player, yt, events } = await mount(readYouTubeParts({ youtube_url: link(A) }));
+    const { player, yt, events } = await mount(readYouTubeParts([part(link(A), null, null)]));
     player.play();
     yt.time = 500;
     vi.advanceTimersByTime(1000);

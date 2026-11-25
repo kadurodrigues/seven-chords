@@ -59,7 +59,6 @@ interface SongViewProps {
     Partial<
       Pick<
         SongRow,
-        | "youtube_url"
         | "youtube_parts"
         | "chart_capo"
         | "audio_path"
@@ -166,10 +165,7 @@ export function SongView({
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
   // The song's YouTube videos: one, or a medley's several played in turn.
-  const youtubeParts = useMemo(
-    () => readYouTubeParts({ youtube_parts: song.youtube_parts, youtube_url: song.youtube_url }),
-    [song.youtube_parts, song.youtube_url],
-  );
+  const youtubeParts = useMemo(() => readYouTubeParts(song.youtube_parts), [song.youtube_parts]);
   const video = youtubeParts[0]?.video ?? null;
   const [listening, setListening] = useState(false);
   const [youtubeSeek, setYoutubeSeek] = useState<number | null>(null);

@@ -20,16 +20,9 @@ export function emptyPart(): PartDraft {
   return { id: `part-${++lastId}`, url: "", start: "", end: "", name: "" };
 }
 
-/** What the editor starts with: the saved parts, else the single link, else one empty. */
-export function partDrafts(song?: {
-  youtube_parts?: YouTubePartRow[] | null;
-  youtube_url?: string | null;
-}): PartDraft[] {
-  const rows: YouTubePartRow[] = song?.youtube_parts?.length
-    ? song.youtube_parts
-    : song?.youtube_url
-      ? [{ url: song.youtube_url, start: null, end: null, name: "" }]
-      : [];
+/** What the editor starts with: the saved parts, else one empty. */
+export function partDrafts(song?: { youtube_parts?: YouTubePartRow[] | null }): PartDraft[] {
+  const rows: YouTubePartRow[] = song?.youtube_parts ?? [];
   const drafts = rows.map((row) => ({
     ...emptyPart(),
     url: row.url ?? "",

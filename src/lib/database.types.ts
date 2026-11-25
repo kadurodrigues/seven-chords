@@ -14,11 +14,9 @@ export type SongRow = {
   chart_capo: number;
   transpose: number;
   content: string;
-  /** A YouTube link to rehearse along with; empty when there's none. */
-  youtube_url: string;
   /**
-   * The YouTube videos played one after another, for a medley (see lib/youtube).
-   * Empty means just `youtube_url`; the first part's link is kept there too.
+   * The YouTube video(s) to rehearse along with: one, or a medley's played one after
+   * another (see lib/youtube). Empty when there's none.
    */
   youtube_parts: YouTubePartRow[];
   /** The recording in the "song-audio" storage bucket; empty when there's none. */
@@ -255,7 +253,6 @@ export type Database = {
         | "chart_capo"
         | "transpose"
         | "content"
-        | "youtube_url"
         | "youtube_parts"
         | "audio_path"
         | "audio_transpose"
