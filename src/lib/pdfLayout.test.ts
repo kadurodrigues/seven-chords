@@ -92,9 +92,9 @@ describe("songFromPdf", () => {
     expect(song.content).not.toMatch(/^\d+$|©|- Intro/m);
   });
 
-  it("explains when the PDF has no fixed-width chart", () => {
+  it("explains when the PDF has no chord chart", () => {
     expect(() => songFromPdf([{ width: 612, items: [sans("Just prose", 51, 700)] }])).toThrow(
-      /no fixed-width text/,
+      /no line of chords/,
     );
   });
 });

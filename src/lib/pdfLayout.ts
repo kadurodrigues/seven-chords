@@ -6,6 +6,7 @@
 
 import { isChord } from "./chords";
 import { convertToChordPro, undotPlanningCenter } from "./importer";
+import { songFromProportionalPdf } from "./pdfProportional";
 
 export interface PdfText {
   str: string;
@@ -14,11 +15,23 @@ export interface PdfText {
   width: number;
   /** Set in a fixed-width font: the chart body rather than its header. */
   monospace: boolean;
+  /** Font size, in points. */
+  size?: number;
+}
+
+/** A small filled shape, such as a sharp drawn rather than written. */
+export interface PdfShape {
+  x: number;
+  /** Its bottom edge. */
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface PdfPage {
   items: PdfText[];
   width: number;
+  shapes?: PdfShape[];
 }
 
 export interface ImportedSong {
@@ -37,7 +50,8 @@ export function songFromPdf(pages: PdfPage[]): ImportedSong {
   const body = pages.flatMap((page) =>
     page.items.filter((item) => item.monospace && item.str.trim() && item.y > FOOTER),
   );
-  if (body.length === 0) throw new Error("No chord chart found: the PDF has no fixed-width text.");
+  // Not a fixed-width chart: one set in an ordinary font, chords placed over the lyrics.
+  if (body.length === 0) return songFromProportionalPdf(pages);
 
   const charWidth = median(body.filter((i) => i.str.length > 0).map((i) => i.width / i.str.length));
   const left = Math.min(...body.map((i) => i.x));
