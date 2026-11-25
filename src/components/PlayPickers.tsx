@@ -1,6 +1,7 @@
-import { RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, ChevronDown, RotateCcw } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
+import { MAX_CAPO, capoOptions, suggestedCapo, type CapoOption } from "@/lib/capo";
 import { ordinalFret } from "@/lib/frets";
 import { keyOptions, nearest } from "@/lib/keys";
 
@@ -78,7 +79,11 @@ export function KeyPicker({
   );
 }
 
-/** The capo picker: no capo or frets 1 to 10, with what the capo does. */
+/**
+ * The capo picker, as ways to play the song: each fret with the shapes it's fingered
+ * in, open-chord shapes first (the lowest one suggested), the rest folded away.
+ * Without a known key, just the frets.
+ */
 export function CapoPicker({
   capo,
   soundingKey,
@@ -88,32 +93,112 @@ export function CapoPicker({
   soundingKey: string;
   onChange: (capo: number) => void;
 }) {
-  return (
-    <div>
-      <p className="mb-2 px-1 text-sm font-semibold text-stone-600 dark:text-stone-300">
-        {capo > 0 ? `Capo on the ${ordinalFret(capo)} fret` : "No capo"}
-      </p>
-      <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Capo fret">
-        {Array.from({ length: 11 }, (_, fret) => (
-          <button
-            key={fret}
-            type="button"
-            role="radio"
-            aria-checked={capo === fret}
-            onClick={() => onChange(fret)}
-            className={`${cell} ${capo === fret ? chosen : idle} ${fret === 0 ? "col-span-2" : ""}`}
-          >
-            {fret === 0 ? "No capo" : ordinalFret(fret)}
-          </button>
-        ))}
+  const options = capoOptions(soundingKey);
+  const suggested = suggestedCapo(options);
+  const easy = options.filter((o) => o.easy);
+  const noCapo = options[0];
+  const others = options.filter((o) => !o.easy && o.capo > 0);
+  // Open when the capo is already on one of them.
+  const [showOthers, setShowOthers] = useState(() => others.some((o) => o.capo === capo));
+
+  if (options.length === 0)
+    return (
+      <div>
+        <p className="mb-2 px-1 text-sm font-semibold text-stone-600 dark:text-stone-300">
+          {capo > 0 ? `Capo on the ${ordinalFret(capo)} fret` : "No capo"}
+        </p>
+        <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Capo fret">
+          {Array.from({ length: MAX_CAPO }, (_, fret) => (
+            <button
+              key={fret}
+              type="button"
+              role="radio"
+              aria-checked={capo === fret}
+              onClick={() => onChange(fret)}
+              className={`${cell} ${capo === fret ? chosen : idle} ${fret === 0 ? "col-span-2" : ""}`}
+            >
+              {fret === 0 ? "No capo" : ordinalFret(fret)}
+            </button>
+          ))}
+        </div>
+        <p className="mt-3 px-1 text-sm text-stone-500 dark:text-stone-400">
+          Add the song's key in the editor to see the shapes for each fret.
+        </p>
       </div>
-      <p className="mt-3 px-1 text-sm text-stone-500 dark:text-stone-400">
-        The chords change to the shapes you play with the capo on
-        {soundingKey ? `; the song still sounds in ${soundingKey}.` : "."}
+    );
+
+  const row = (option: CapoOption) => {
+    const active = option.capo === capo;
+    return (
+      <button
+        key={option.capo}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        onClick={() => onChange(option.capo)}
+        className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left transition-colors ${
+          active ? chosen : "hover:bg-stone-100 dark:hover:bg-stone-800"
+        }`}
+      >
+        <span className="flex-1">
+          <span className={`font-bold ${active ? "" : "text-chord"}`}>{option.shape}</span>{" "}
+          <span className={active ? "" : "text-stone-500 dark:text-stone-400"}>shape</span>
+          {option === suggested && (
+            <span
+              className={`ml-2 rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                active
+                  ? "bg-white/20"
+                  : "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
+              }`}
+            >
+              Easiest
+            </span>
+          )}
+        </span>
+        <span
+          className={`text-sm font-semibold tabular-nums ${active ? "" : "text-stone-600 dark:text-stone-300"}`}
+        >
+          {option.capo === 0 ? "No capo" : `Capo ${option.capo}`}
+        </span>
+        <Check className={`size-4 shrink-0 ${active ? "" : "invisible"}`} aria-hidden />
+      </button>
+    );
+  };
+
+  return (
+    <div className="w-72 max-w-full">
+      <p className="mb-1 px-1 text-sm font-semibold text-stone-600 dark:text-stone-300">
+        {soundingKey}: how to play it
       </p>
-      <ResetButton disabled={capo === 0} onClick={() => onChange(0)}>
-        Remove capo
-      </ResetButton>
+      <div role="radiogroup" aria-label="Capo and shapes">
+        {easy.map(row)}
+        {noCapo && !noCapo.easy && (
+          <>
+            <div className="mx-2 my-1 h-px bg-stone-200 dark:bg-stone-800" />
+            {row(noCapo)}
+          </>
+        )}
+        {others.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowOthers((open) => !open)}
+              aria-expanded={showOthers}
+              className="mt-1 flex min-h-9 w-full items-center gap-1 rounded-xl px-3 text-sm font-semibold text-stone-500 hover:bg-stone-100 dark:text-stone-400 dark:hover:bg-stone-800"
+            >
+              <ChevronDown
+                className={`size-4 transition-transform ${showOthers ? "rotate-180" : ""}`}
+                aria-hidden
+              />
+              Other frets
+            </button>
+            {showOthers && <div className="max-h-56 overflow-y-auto">{others.map(row)}</div>}
+          </>
+        )}
+      </div>
+      <p className="mt-2 px-1 text-sm text-stone-500 dark:text-stone-400">
+        It still sounds in {soundingKey}; the chords show the shapes to play.
+      </p>
     </div>
   );
 }

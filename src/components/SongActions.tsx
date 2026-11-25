@@ -26,7 +26,6 @@ import { useCallback, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useOwnSetlists, useUserId } from "@/hooks/useOwned";
-import { ordinalFret } from "@/lib/frets";
 import { gigWhen, parseGigDate, todayIso, useAddToSetlist, useEntries } from "@/lib/setlists";
 import {
   folderNameProblem,
@@ -198,9 +197,7 @@ export function SongActions({
                     <Item
                       icon={Guitar}
                       detail={
-                        controls.capo.value > 0
-                          ? `${ordinalFret(controls.capo.value)} fret`
-                          : "None"
+                        controls.capo.value > 0 ? controls.capo.label.replace(/^Capo /, "") : "None"
                       }
                       onClick={() => {
                         const button = anchor;

@@ -46,6 +46,7 @@ import {
   type SyncPoint,
 } from "@/lib/audioSync";
 import type { SongRow } from "@/lib/database.types";
+import { capoLabel, capoShape } from "@/lib/capo";
 import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
@@ -128,7 +129,7 @@ export interface SongViewControls {
    * The capo, kept in the menu rather than the toolbar (a pianist has no use for it):
    * its setting, and opening its picker beside `anchor`. None in lyric mode.
    */
-  capo?: { value: number; open: (anchor: HTMLElement) => void };
+  capo?: { value: number; label: string; open: (anchor: HTMLElement) => void };
   /**
    * Marking where lines fall in the recording, for the song's owner: opens the audio
    * (or YouTube) window with the marking controls at its foot.
@@ -458,7 +459,11 @@ export function SongView({
       },
     }),
     ...(!lyricsOnlyOn && {
-      capo: { value: capo, open: (anchor: HTMLElement) => openPicker("capo", anchor) },
+      capo: {
+        value: capo,
+        label: capoLabel(key || "", capo),
+        open: (anchor: HTMLElement) => openPicker("capo", anchor),
+      },
     }),
     ...(onSyncSave && (audioPath || video) && { sync: { on: syncing, toggle: toggleSync } }),
   };
@@ -495,8 +500,12 @@ export function SongView({
             title="Change capo"
           >
             <Guitar className="size-4 text-stone-500" aria-hidden />
-            Capo
-            <span className="text-amber-700 dark:text-amber-400">{ordinalFret(capo)} fret</span>
+            Capo {capo}
+            {/* The shapes to finger, e.g. "Em shape": what a guitarist reads first. */}
+            <span className="text-amber-700 dark:text-amber-400">
+              {(key && capoShape(key, capo) && `${capoShape(key, capo)} shape`) ||
+                `${ordinalFret(capo)} fret`}
+            </span>
           </button>
         )}
         <IntroBadge intro={intro} />
