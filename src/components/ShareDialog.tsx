@@ -35,7 +35,7 @@ export function ShareDialog({ setlist, onClose }: { setlist: Setlist; onClose: (
       name={setlist.name}
       noun="setlist"
       words={INVITE}
-      intro="They can accept or decline. Once they accept, they can open and play it on their own devices, but not change it."
+      intro="View only, once they accept."
       people={shares.data?.filter((s) => s.setlist_id === setlist.id) ?? []}
       invite={inviteBandmate}
       remove={(share) => remove.mutate({ share, leaving: false })}
@@ -86,7 +86,7 @@ export function SongShareDialog({ song, onClose }: { song: Song; onClose: () => 
       name={song.title}
       noun="song"
       words={SHARE}
-      intro="Bandmates you share it with can play it on their own devices, with its recording, sync marks and Mixer parts, but not change it. Once shared, it stays shared."
+      intro="View only. Once shared, it stays shared."
       // Only to say "already has this song", never shown.
       people={shares.data?.filter((s) => s.song_id === song.id) ?? []}
       invite={(bandmateId, ownerName) =>
