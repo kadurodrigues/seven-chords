@@ -35,7 +35,7 @@ import { readSyncPoints, remapSyncPoints } from "@/lib/audioSync";
 import { guessKey, looksLikeChordPro, parseChordPro, songChords } from "@/lib/chordpro";
 import { convertToChordPro } from "@/lib/importer";
 import { transposeChord } from "@/lib/chords";
-import { ordinalFret } from "@/lib/frets";
+import { capoLabel } from "@/lib/capo";
 import { useOwnSetlists } from "@/hooks/useOwned";
 import { formatGigDate, useAddToSetlist } from "@/lib/setlists";
 import { useIsAdmin } from "@/lib/admins";
@@ -425,9 +425,7 @@ function SongForm({ song }: { song?: Song }) {
                 <Minus className="size-4" aria-hidden />
               </button>
               <span className="min-w-32 text-center tabular-nums" aria-live="polite">
-                {fields.chart_capo === 0
-                  ? "No capo"
-                  : `Capo ${ordinalFret(fields.chart_capo)} fret`}
+                {capoLabel(fields.key.trim() || keyGuess, fields.chart_capo)}
               </span>
               <button
                 type="button"

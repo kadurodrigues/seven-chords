@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { transposeChord } from "@/lib/chords";
-import { ordinalFret } from "@/lib/frets";
+import { capoLabel } from "@/lib/capo";
 
 import { IntroBadge, SingerBadge } from "./IntroBadge";
 import { indexLetter, type Song } from "@/lib/songs";
@@ -71,7 +71,7 @@ export function SongRow({
             {showCapo && song.capo > 0 && (
               // Neutral: a setting of the song, unlike the amber who-sings and who-starts badges.
               <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                Capo {ordinalFret(song.capo)} fret
+                {capoLabel(key, song.capo)}
               </span>
             )}
             <IntroBadge intro={intro} short />
