@@ -13,9 +13,14 @@ const draft = (url: string, start = "", end = "", name = "") => ({
 });
 
 describe("partDrafts", () => {
-  it("starts with one empty part, or the single link", () => {
+  it("starts with one empty part, or the saved link", () => {
     expect(partDrafts().map((d) => d.url)).toEqual([""]);
-    expect(partDrafts({ youtube_parts: [], youtube_url: A }).map((d) => d.url)).toEqual([A]);
+    expect(partDrafts({ youtube_parts: [] }).map((d) => d.url)).toEqual([""]);
+    expect(
+      partDrafts({ youtube_parts: [{ url: A, start: null, end: null, name: "" }] }).map(
+        (d) => d.url,
+      ),
+    ).toEqual([A]);
   });
 
   it("shows saved times as clock times", () => {

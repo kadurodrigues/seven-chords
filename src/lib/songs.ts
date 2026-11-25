@@ -44,7 +44,7 @@ export function useSaveSong() {
       /** Newer columns may be left out, so saving works before their migrations have run. */
       fields: Omit<SongFields, "audio_transpose"> &
         Partial<Pick<SongFields, "audio_transpose">> &
-        Partial<Pick<Song, "capo" | "audio_sync" | "youtube_url" | "youtube_parts">>;
+        Partial<Pick<Song, "capo" | "audio_sync" | "youtube_parts">>;
     }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)

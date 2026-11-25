@@ -251,13 +251,9 @@ function SongForm({ song }: { song?: Song }) {
           // A new chart capo also moves the capo on the song screen, so the song opens
           // with the chords as typed. Otherwise the capo chosen there stays.
           ...((!song || fields.chart_capo !== initial.chart_capo) && { capo: fields.chart_capo }),
+          youtube_parts: youtube,
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
-          // The first video's link goes in youtube_url too, for older versions of the app.
-          ...((youtube.length > 0 || song?.youtube_url || song?.youtube_parts?.length) && {
-            youtube_url: youtube[0]?.url ?? "",
-            youtube_parts: youtube,
-          }),
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
           // Marks syncing the page to the audio move with their lines.
           ...(song?.audio_sync?.length &&
