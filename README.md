@@ -5,8 +5,9 @@ on a music stand.
 
 - Paste a song from any chord website; it's converted to [ChordPro](https://www.chordpro.org/)
   with each chord placed above the right syllable.
-- Import a chord chart PDF (such as Planning Center's): chords keep their exact
-  positions, and title, artist and key fill in from the chart's header.
+- Import a chord chart PDF, from Planning Center or from a chart app that sets chords in
+  an ordinary font, in one or two columns: chords keep their places over the lyrics,
+  sections and band notes come along, and title, artist and key fill in from the header.
 - Read lyrics with chords above them and diagrams of the song's chords alongside.
 - Transpose, auto-scroll, and keep the screen awake while playing.
 - Attach a recording (MP3 or M4A) to rehearse with: it plays in whatever key the song is
@@ -73,7 +74,8 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/chords.ts`: recognising, parsing and transposing chord symbols
 - `src/lib/importer.ts`: converting pasted "chords above lyrics" text to ChordPro
 - `src/lib/chordpro.ts`: parsing ChordPro into lines for display
-- `src/lib/pdfLayout.ts`, `src/lib/pdfImport.ts`: rebuilding a chord chart from a PDF
+- `src/lib/pdfLayout.ts`, `src/lib/pdfProportional.ts`, `src/lib/pdfImport.ts`: rebuilding
+  a chord chart from a PDF, fixed-width or in an ordinary font
 - `src/lib/shapes.ts`: finding the guitar shape for a chord symbol
 - `src/lib/audioSync.ts`, `src/hooks/useAudioFollow.ts`: where the audio is on the page,
   and scrolling along with it
