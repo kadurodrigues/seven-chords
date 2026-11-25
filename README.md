@@ -13,7 +13,13 @@ on a music stand.
   set to, at its own tempo, and is saved on the device so it plays offline.
 - Sync the page to the recording: tap each line as the audio reaches it, and from then
   on the page scrolls along with the audio (evenly through the song until it's marked).
-- Group songs into setlists by gig name and date.
+- Rehearse along with a YouTube video, or a medley of several played one after another,
+  each from its own start to its own end time. The page follows it like a recording.
+- Group songs into setlists by gig name and date, with notes, who sings each song and
+  which instrument starts it; and songs into folders.
+- Play with bandmates: find them by name and add them, then invite them to a gig (they accept or decline,
+  warned when they're already playing elsewhere that day) or share a single song. A bell
+  in the header brings invitations, bandmate requests and newly shared songs.
 
 ## Stack
 
@@ -29,12 +35,11 @@ on Vercel. Chord shapes come from [chords-db](https://github.com/tombatossals/ch
    with its client ID and secret.
 3. In Authentication → URL Configuration, add every address the app runs on to the
    redirect URLs (e.g. `http://localhost:5173/**` and the Vercel URL followed by `/**`).
-4. Sign-ups are invite-only: only an email you've shared a setlist with can create an
-   account, with Google or with a password.
+4. Anyone with the app's address can sign up, with Google or with an email and password,
+   and gives their first and last name. Each account sees only its own songs and setlists
+   and what bandmates share with it.
    - Keep the Email provider enabled (same page as Google), with "Confirm email" on, and
      "Allow new users to sign up" on (Authentication → Sign In / Providers).
-   - Sign in once yourself first, then switch on the invite check: Authentication →
-     Hooks → "Before User Created" → Postgres function `public.hook_invite_only_signup`.
    - Supabase's own email sender only reaches the project's team, so set up custom SMTP
      (Authentication → Emails → SMTP settings). With Gmail: turn on 2-Step Verification
      on the Google account, create an app password, and use host `smtp.gmail.com`,
@@ -76,9 +81,15 @@ npm test        # unit tests, plus the database's row-level security policies (P
 - `src/lib/supabase.ts`, `src/components/AuthProvider.tsx`: Supabase client and session
 - `src/lib/songs.ts`, `src/lib/setlists.ts`: queries and mutations (React Query); the
   library and setlists are cached in the browser so they open offline
+- `src/lib/youtube.ts`, `src/lib/medley.ts`: the YouTube player, playing a medley's videos
+  on one timeline, and checking them in the editor
+- `src/lib/profiles.ts`, `src/lib/bandmates.ts`, `src/lib/invitations.ts`,
+  `src/lib/shares.ts`, `src/lib/songShares.ts`: names, bandmates, gig invitations and
+  sharing; `src/components/Notifications.tsx` is the bell
 - `src/pages/SetlistPage.tsx`, `src/pages/SetlistPlay.tsx`: a setlist, and playing it
   song by song
-- `src/pages/`: home (song list and search), song page, song editor, login
+- `src/pages/`: home (setlists, song list and search), song page, song editor, login,
+  profile and bandmates
 - `src/components/SongView.tsx`: the song screen: sheet, chord panel, toolbar and pedal keys
 - `src/components/SongSheet.tsx`: lyrics with chords above, wrapping between words
 - `src/components/ChordDiagram.tsx`: SVG chord box
