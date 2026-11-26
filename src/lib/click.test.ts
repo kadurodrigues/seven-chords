@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beatsBetween, beatsPerBar, medleyGrids, steadyGrid } from "./click";
+import { PlayerClock, beatsBetween, beatsPerBar, medleyGrids, steadyGrid } from "./click";
 import { readYouTubeParts } from "./youtube";
 
 describe("beatsBetween", () => {
@@ -56,5 +56,40 @@ describe("medleyGrids", () => {
       [272.25, true],
       [272.75, false],
     ]);
+  });
+});
+
+describe("PlayerClock", () => {
+  /** Reads a player every 25 ms of audio clock; returns the clock's offset at the end. */
+  function follow(clock: PlayerClock, seconds: number, playerTime: (now: number) => number) {
+    const states: string[] = [];
+    for (let now = 10; now < 10 + seconds; now += 0.025)
+      states.push(clock.read(now, playerTime(now)));
+    return states;
+  }
+
+  it("follows a player whose time moves in steps, by its freshest readings", () => {
+    const clock = new PlayerClock();
+    // Started at audio time 10; its time is updated only every 250 ms.
+    follow(clock, 6, (now) => Math.floor((now - 10) / 0.25) * 0.25);
+    expect(clock.offset).toBeCloseTo(10, 1);
+    expect(Math.abs(clock.offset! - 10)).toBeLessThan(0.03);
+  });
+
+  it("waits while the player's time stands still, as when it's starting", () => {
+    const clock = new PlayerClock();
+    // Held at 0 for 300 ms, then playing.
+    const states = follow(clock, 1, (now) => Math.max(0, now - 10.3));
+    expect(states.slice(0, 10).every((s) => s === "waiting")).toBe(true);
+    expect(states).toContain("started");
+    expect(clock.offset).toBeCloseTo(10.3, 1);
+  });
+
+  it("starts over after a seek", () => {
+    const clock = new PlayerClock();
+    follow(clock, 2, (now) => now - 10);
+    expect(clock.read(12.1, 60)).toBe("waiting");
+    expect(clock.read(12.125, 60.025)).toBe("started");
+    expect(clock.offset).toBeCloseTo(12.125 - 60.025, 3);
   });
 });

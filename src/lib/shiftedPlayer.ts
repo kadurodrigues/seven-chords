@@ -24,6 +24,14 @@ export class ShiftedPlayer implements TimedPlayer {
   private readonly onStateChange?: (playing: boolean) => void;
   private playing = false;
   private wasRunning = false;
+  /**
+   * The audio handed to the browser lately: each piece starts playing at `at` (audio
+   * clock) with the recording's frame `from`. What's heard, not what's been read:
+   * the filter reads ahead of the speakers by a few pieces.
+   */
+  private pieces: { at: number; from: number; frames: number }[] = [];
+  /** The filter's output count and recording frame when it last started afresh. */
+  private base = { out: 0, from: 0 };
 
   private readonly handleContextState = () => {
     if (!this.playing) return;
@@ -54,6 +62,18 @@ export class ShiftedPlayer implements TimedPlayer {
       this.ended(),
     );
     this.node = getWebAudioNode(context, this.filter, undefined, BUFFER_SIZE);
+    const process = this.node.onaudioprocess!.bind(this.node);
+    this.node.onaudioprocess = (event) => {
+      const before = this.filter.position;
+      process(event);
+      // At the speed as recorded, each frame out is the next frame of the recording.
+      this.pieces.push({
+        at: event.playbackTime,
+        from: this.base.from + (before - this.base.out),
+        frames: this.filter.position - before,
+      });
+      if (this.pieces.length > 8) this.pieces.shift();
+    };
     this.gain = context.createGain();
     this.gain.connect(context.destination);
     context.addEventListener?.("statechange", this.handleContextState);
@@ -63,9 +83,16 @@ export class ShiftedPlayer implements TimedPlayer {
     return this.playing;
   }
 
-  /** Seconds into the recording. */
+  /** Seconds into the recording, as heard. */
   get currentTime(): number {
-    return Math.min(this.duration, this.filter.sourcePosition / this.sampleRate);
+    const now = this.context.currentTime;
+    for (let i = this.pieces.length - 1; i >= 0; i--) {
+      const piece = this.pieces[i]!;
+      if (piece.at > now) continue;
+      const into = Math.min(piece.frames, (now - piece.at) * this.context.sampleRate);
+      return Math.min(this.duration, (piece.from + into) / this.sampleRate);
+    }
+    return Math.min(this.duration, this.base.from / this.sampleRate);
   }
 
   /** From 0 (silent) to 1 (as recorded). */
@@ -98,14 +125,20 @@ export class ShiftedPlayer implements TimedPlayer {
 
   pause() {
     if (!this.playing) return;
+    // Back to what was heard: the audio read ahead is dropped, and plays on resuming.
+    const heard = this.currentTime;
     this.node.disconnect();
     this.playing = false;
     this.wasRunning = false;
+    this.seek(heard);
   }
 
   seek(seconds: number) {
     const clamped = Math.min(Math.max(0, seconds), this.duration);
-    this.filter.sourcePosition = Math.round(clamped * this.sampleRate);
+    const frame = Math.round(clamped * this.sampleRate);
+    this.filter.sourcePosition = frame;
+    this.base = { out: this.filter.position, from: frame };
+    this.pieces = [];
   }
 
   destroy() {

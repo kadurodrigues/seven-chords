@@ -67,14 +67,12 @@ export function useClickTrack({
     };
   });
   const [volume, setVolume] = useStoredState("clickVolume", 0.8);
-  const engine = useRef<ClickEngine | null>(null);
   const freeStart = useRef(0);
   const latest = useRef({ on, source, grids });
   latest.current = { on, source, grids };
-
-  useEffect(() => {
-    if (!open) return;
-    const click = new ClickEngine(
+  // One for the song screen, so its audio is already running when the card opens.
+  const [engine] = useState(() => {
+    const click: ClickEngine = new ClickEngine(
       () => {
         const { on, source } = latest.current;
         if (source) return { time: source.player?.currentTime ?? 0, playing: on && source.playing };
@@ -83,31 +81,33 @@ export function useClickTrack({
       () => latest.current.grids(!latest.current.source),
       beats.set,
     );
-    engine.current = click;
-    click.start();
+    return click;
+  });
+  useEffect(() => () => engine.dispose(), [engine]);
+
+  useEffect(() => {
+    if (!open) return;
+    engine.start();
     return () => {
-      click.dispose();
-      engine.current = null;
+      engine.stop();
       setOn(false);
     };
-  }, [open, beats]);
+  }, [open, engine]);
 
-  useEffect(() => engine.current?.setVolume(volume), [volume, open]);
+  useEffect(() => engine.setVolume(volume), [volume, engine]);
 
   // A new tempo or beat 1, or another recording: what's queued is redone.
   const gridKey = JSON.stringify(grids(!source));
   const following = Boolean(source);
-  useEffect(() => engine.current?.reset(), [gridKey, following]);
+  useEffect(() => engine.reset(), [gridKey, following, engine]);
 
   const toggle = useCallback(() => {
-    const click = engine.current;
-    if (!click) return;
-    click.unlock();
+    engine.unlock();
     setOn((was) => {
-      if (!was) freeStart.current = click.now();
+      if (!was) freeStart.current = engine.now();
       return !was;
     });
-  }, []);
+  }, [engine]);
 
   return {
     on,
@@ -115,8 +115,8 @@ export function useClickTrack({
     beats,
     volume,
     setVolume,
-    /** Taps need the audio running: browsers only start it from a tap. */
-    unlock: () => engine.current?.unlock(),
+    /** Call from a tap: browsers only start audio for one. Opening the card is one. */
+    unlock: () => engine.unlock(),
   };
 }
 

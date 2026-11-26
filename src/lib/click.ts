@@ -90,6 +90,54 @@ export interface ClickClock {
   playing: boolean;
 }
 
+/**
+ * Maps a player's time onto the audio clock. Players report their time late, held
+ * or in steps (YouTube's moves a few times a second), so a single reading can't be
+ * trusted: the freshest of the last couple of seconds is, and the mapping eases
+ * towards it rather than jumping. A reading far from where the player should be is
+ * a seek; until the time moves (after starting or seeking, while it buffers) there's
+ * nothing to follow yet.
+ */
+export class PlayerClock {
+  /** Audio clock minus player time; null until the player's time is moving. */
+  offset: number | null = null;
+  private held: number | null = null;
+  private readings: { at: number; estimate: number }[] = [];
+
+  /** "waiting" until it's moving, "started" the first time it is, then "steady". */
+  read(now: number, time: number): "waiting" | "started" | "steady" {
+    if (this.offset === null) {
+      if (this.held === null || time === this.held) {
+        this.held = time;
+        return "waiting";
+      }
+      this.offset = now - time;
+      this.readings = [{ at: now, estimate: this.offset }];
+      return "started";
+    }
+    if (Math.abs(time - (now - this.offset)) > SEEK) {
+      this.forget();
+      this.held = time;
+      return "waiting";
+    }
+    this.readings.push({ at: now, estimate: now - time });
+    while (this.readings.length > 1 && this.readings[0]!.at < now - FRESH) this.readings.shift();
+    const freshest = Math.min(...this.readings.map((r) => r.estimate));
+    this.offset += (freshest - this.offset) * 0.2;
+    return "steady";
+  }
+
+  forget() {
+    this.offset = null;
+    this.held = null;
+    this.readings = [];
+  }
+}
+
+/** A player's time this far from where it should be is a seek. */
+const SEEK = 0.6;
+/** How far back readings count towards the freshest. */
+const FRESH = 2;
 const LOOKAHEAD = 0.15;
 const TICK_MS = 25;
 
@@ -103,7 +151,7 @@ export class ClickEngine {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private offset: number | null = null;
+  private readonly playerClock = new PlayerClock();
   private scheduledTo = -Infinity;
   private pending: ReturnType<typeof setTimeout>[] = [];
   private volume = 0.8;
@@ -124,10 +172,15 @@ export class ClickEngine {
       // On iPhone, plays even with the silent switch on, like the recording.
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
       if (session) session.type = "playback";
-      this.ctx = new AudioContext();
+      this.ctx = new AudioContext({ latencyHint: "interactive" });
       this.out = this.ctx.createGain();
       this.out.gain.value = this.volume;
       this.out.connect(this.ctx.destination);
+      // A silent sound wakes the output now, so the first click isn't late.
+      const wake = this.ctx.createBufferSource();
+      wake.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      wake.connect(this.ctx.destination);
+      wake.start();
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
@@ -156,7 +209,7 @@ export class ClickEngine {
 
   /** Forgets what's scheduled, e.g. when the beat changes. Clicks already queued still sound. */
   reset() {
-    this.offset = null;
+    this.playerClock.forget();
     this.scheduledTo = -Infinity;
     for (const t of this.pending) clearTimeout(t);
     this.pending = [];
@@ -167,6 +220,7 @@ export class ClickEngine {
     this.stop();
     void this.ctx?.close();
     this.ctx = null;
+    this.out = null;
   }
 
   private tick() {
@@ -174,20 +228,26 @@ export class ClickEngine {
     if (!ctx || ctx.state !== "running") return;
     const { time, playing } = this.clock();
     if (!playing) {
-      if (this.offset !== null) this.reset();
+      if (this.scheduledTo !== -Infinity || this.playerClock.offset !== null) this.reset();
       return;
     }
     const now = ctx.currentTime;
-    const estimate = now - time;
-    if (this.offset === null || Math.abs(estimate - this.offset) > 0.25) {
-      this.offset = estimate;
-      this.scheduledTo = time;
-    } else {
-      this.offset += (estimate - this.offset) * 0.1;
+    const state = this.playerClock.read(now, time);
+    if (state === "waiting") {
+      this.scheduledTo = -Infinity;
+      return;
     }
-    const until = time + LOOKAHEAD;
-    for (const beat of beatsBetween(this.grids(), Math.max(this.scheduledTo, time - 0.02), until)) {
-      const at = beat.time + this.offset;
+    if (state === "started") this.scheduledTo = time;
+    const offset = this.playerClock.offset!;
+    // Where the player is by the audio clock, smoothed: its own reading can be stale.
+    const smooth = now - offset;
+    const until = smooth + LOOKAHEAD;
+    for (const beat of beatsBetween(
+      this.grids(),
+      Math.max(this.scheduledTo, smooth - 0.02),
+      until,
+    )) {
+      const at = beat.time + offset;
       if (at < now - 0.01) continue;
       this.click(Math.max(at, now), beat.accent);
       const timer = setTimeout(

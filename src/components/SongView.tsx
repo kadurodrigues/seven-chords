@@ -611,7 +611,15 @@ export function SongView({
       },
     }),
     ...(onSyncSave && (audioPath || video) && { sync: { on: syncing, toggle: toggleSync } }),
-    click: { on: clickOpen, toggle: () => (clickOpen ? closeClick() : setClickOpen(true)) },
+    click: {
+      on: clickOpen,
+      toggle: () => {
+        if (clickOpen) return closeClick();
+        // The menu tap starts the click's audio, so its first click isn't late.
+        click.unlock();
+        setClickOpen(true);
+      },
+    },
   };
 
   return (
