@@ -45,7 +45,8 @@ import { CapoPicker, KeyPicker, SpeedPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
 import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
-import { saveSongAudio } from "@/lib/audio";
+import { loadSongAudio, saveSongAudio } from "@/lib/audio";
+import { detectFileTempo } from "@/lib/tempo";
 import {
   MAX_SYNC_POINTS,
   readSyncPoints,
@@ -502,6 +503,15 @@ export function SongView({
       click={click}
       canSave={Boolean(onClickSave)}
       onClose={inWindow ? undefined : closeClick}
+      {...(audioPath &&
+        media !== null &&
+        media !== youtubeLink && {
+          detect: (perBar: number) =>
+            // Lined up where it's being listened to: a live band drifts.
+            loadSongAudio(audioPath).then((file) =>
+              detectFileTempo(file, perBar, media.player?.currentTime ?? 0),
+            ),
+        })}
     />
   );
 

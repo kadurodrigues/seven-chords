@@ -13,6 +13,7 @@ import {
   type TimeSignature,
 } from "@/lib/click";
 import type { TimedPlayer } from "@/lib/audioSync";
+import type { DetectedTempo } from "@/lib/tempo";
 
 /** The click's tempo where the song is now: the song's, or the medley video's own. */
 export interface ClickBeat {
@@ -121,8 +122,8 @@ export function useClickTrack({
 
 /**
  * The click's card: under the audio or YouTube window, or in a window of its own.
- * Tempo, time signature and volume; with a recording playing, Sync on a beat 1
- * lines the click up with it.
+ * Tempo, time signature and volume. Sync lines the click up with the recording:
+ * an audio file's tempo and beat are found in it; YouTube is pressed on a beat 1.
  */
 export function ClickCard({
   valueAt,
@@ -131,6 +132,7 @@ export function ClickCard({
   click,
   canSave,
   onClose,
+  detect,
 }: {
   /** The tempo at a time on the recording (a medley's videos each have theirs). */
   valueAt: (time: number | null) => ClickBeat;
@@ -141,6 +143,8 @@ export function ClickCard({
   canSave: boolean;
   /** Closes the click; none in its own window, which has its own ✕. */
   onClose?: () => void;
+  /** Finds the recording's tempo and beat itself: for an audio file, not YouTube. */
+  detect?: (perBar: number) => Promise<DetectedTempo | null>;
 }) {
   // Redrawn on each beat, so a medley's next video shows its own tempo.
   const beat = useSyncExternalStore(click.beats.subscribe, click.beats.get);
@@ -150,13 +154,37 @@ export function ClickCard({
   const bpm = value.bpm ?? DEFAULT_BPM;
   const perBar = beatsPerBar(value.signature);
   const [synced, setSynced] = useState(false);
-  const canSync = Boolean(source?.player && source.playing);
+  const [detecting, setDetecting] = useState(false);
+  /** After the tempo was found: offered fixes for its usual misses. */
+  const [detected, setDetected] = useState(false);
+  const [problem, setProblem] = useState("");
+  // An audio file is read for its tempo; YouTube is pressed on a beat 1 while it plays.
+  const canSync = detect ? !detecting : Boolean(source?.player && source.playing);
 
-  // Pressed on a beat 1 while the recording plays: the bars start there.
-  const sync = () => {
-    if (!source?.player || !source.playing) return;
+  const sync = async () => {
+    if (!source?.player) return;
     click.unlock();
-    change({ beatOne: source.player.currentTime });
+    setProblem("");
+    if (detect) {
+      setDetecting(true);
+      try {
+        const found = await detect(perBar);
+        if (!found) {
+          setProblem("No steady beat found in the audio. Set the tempo with − and +.");
+          return;
+        }
+        change({ bpm: found.bpm, beatOne: found.beatOne });
+        setDetected(true);
+      } catch {
+        setProblem("Couldn't read the audio file.");
+        return;
+      } finally {
+        setDetecting(false);
+      }
+    } else {
+      if (!source.playing) return;
+      change({ beatOne: source.player.currentTime });
+    }
     if (!click.on) click.toggle();
     setSynced(true);
   };
@@ -232,21 +260,23 @@ export function ClickCard({
         <div className="mt-2 flex items-center gap-1">
           <button
             type="button"
-            onClick={sync}
+            onClick={() => void sync()}
             disabled={!canSync}
             className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-stone-100 px-4 text-sm font-semibold hover:bg-stone-200 active:bg-amber-500 active:text-stone-950 disabled:opacity-40 disabled:hover:bg-stone-100 dark:bg-stone-800 dark:hover:bg-stone-700 dark:disabled:hover:bg-stone-800"
             title={
-              canSync
-                ? `Press on a beat 1 to line the click up with the ${source.label}`
-                : `Play the ${source.label}, then press on a beat 1`
+              detect
+                ? `Find the ${source.label}'s tempo and beat`
+                : canSync
+                  ? `Press on a beat 1 to line the click up with the ${source.label}`
+                  : `Play the ${source.label}, then press on a beat 1`
             }
           >
             {synced ? (
               <Check className="size-4" aria-hidden />
             ) : (
-              <RefreshCw className="size-4" aria-hidden />
+              <RefreshCw className={`size-4 ${detecting ? "animate-spin" : ""}`} aria-hidden />
             )}
-            {synced ? "Synced" : "Sync"}
+            {detecting ? "Syncing…" : synced ? "Synced" : "Sync"}
           </button>
           <div className="flex-1" />
           {/* Fine-tuning where the beat falls, a hundredth of a second at a time. */}
@@ -265,6 +295,40 @@ export function ClickCard({
             title="Click a little later"
           >
             Later
+          </button>
+        </div>
+      )}
+      {problem && (
+        <p className="mt-2 pl-1 text-sm text-red-600 dark:text-red-400" role="alert">
+          {problem}
+        </p>
+      )}
+      {/* Found tempos can be half or double, and the 1 on another beat. */}
+      {source && detected && (
+        <div className="mt-1 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => change({ bpm: clampBpm(bpm / 2) })}
+            className={textButton}
+            title="Half the tempo"
+          >
+            ½×
+          </button>
+          <button
+            type="button"
+            onClick={() => change({ bpm: clampBpm(bpm * 2) })}
+            className={textButton}
+            title="Double the tempo"
+          >
+            2×
+          </button>
+          <button
+            type="button"
+            onClick={() => change({ beatOne: (value.beatOne ?? 0) + 60 / bpm })}
+            className={textButton}
+            title="Make the next beat the 1"
+          >
+            Move the 1
           </button>
         </div>
       )}
