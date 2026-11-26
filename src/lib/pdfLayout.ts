@@ -5,6 +5,7 @@
 // character width is its column.
 
 import { isChord } from "./chords";
+import { TIME_SIGNATURES, type TimeSignature } from "./click";
 import { convertToChordPro, undotPlanningCenter } from "./importer";
 import { songFromProportionalPdf } from "./pdfProportional";
 
@@ -38,6 +39,9 @@ export interface ImportedSong {
   title?: string;
   artist?: string;
   key?: string;
+  /** Beats per minute, from the chart's header. */
+  bpm?: number;
+  timeSignature?: TimeSignature;
   content: string;
 }
 
@@ -78,6 +82,7 @@ export function songFromPdf(pages: PdfPage[]): ImportedSong {
     title: song.title,
     artist: song.artist,
     key: song.key,
+    ...song.tempo,
     content: order + convertToChordPro(undotPlanningCenter(lines.join("\n"))),
   };
 }
@@ -107,13 +112,20 @@ function headerDetails(page: PdfPage | undefined) {
     )
     .filter(Boolean);
 
-  const details: { title?: string; artist?: string; key?: string; order?: string } = {};
+  const details: {
+    title?: string;
+    artist?: string;
+    key?: string;
+    order?: string;
+    tempo?: Tempo;
+  } = {};
   for (const line of header) {
     const titled = /^(.+?)\s*\[([^\],]+)(?:,[^\]]*)?\]$/.exec(line);
     const credited = /^\[(.+?)\](?:\s+by\s+.*)?$/.exec(line);
     if (!details.title && titled) {
       details.title = titled[1].trim();
       if (isChord(titled[2].trim())) details.key = titled[2].trim();
+      details.tempo = tempoFrom(line);
     } else if (!details.artist && credited) {
       details.artist = credited[1].trim();
     } else if (!details.order && /^[\w-]+(?:×\d+)?(?:,\s*[\w-]+(?:×\d+)?)+$/u.test(line)) {
@@ -121,6 +133,24 @@ function headerDetails(page: PdfPage | undefined) {
     }
   }
   return details;
+}
+
+type Tempo = Pick<ImportedSong, "bpm" | "timeSignature">;
+
+/** "85 bpm, 4/4" or "Andamento: 67 … 4/4": the tempo and time signature in a chart's header. */
+export function tempoFrom(text: string): Tempo {
+  const tempo: Tempo = {};
+  const bpm =
+    /(\d{2,3}(?:[.,]\d)?)\s*bpm\b|\b(?:andamento|tempo|bpm)\s*:?\s*(\d{2,3}(?:[.,]\d)?)\b/i.exec(
+      text,
+    );
+  const value = bpm && Number((bpm[1] ?? bpm[2])!.replace(",", "."));
+  if (value && value >= 30 && value <= 300) tempo.bpm = value;
+  const signature = TIME_SIGNATURES.find((s) =>
+    new RegExp(`(^|[^\\d/])${s}($|[^\\d/])`).test(text),
+  );
+  if (signature) tempo.timeSignature = signature;
+  return tempo;
 }
 
 function median(values: number[]): number {

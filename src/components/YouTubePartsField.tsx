@@ -109,6 +109,7 @@ export function YouTubePartsField({
                 part={part}
                 label={`Video ${index + 1}`}
                 last={index === parts.length - 1}
+                tempo
                 problem={checked.problems[part.id]}
                 onChange={(change) => update(part.id, change)}
               />
@@ -152,6 +153,7 @@ function PartFields({
   part,
   label,
   last,
+  tempo = false,
   problem,
   onChange,
 }: {
@@ -159,6 +161,8 @@ function PartFields({
   label: string;
   /** The last part may play to the end of its video. */
   last: boolean;
+  /** A medley's part: its own tempo for the click, when it differs from the song's. */
+  tempo?: boolean;
   problem?: string;
   onChange: (change: Partial<PartDraft>) => void;
 }) {
@@ -200,6 +204,21 @@ function PartFields({
               describedBy={problem ? errorId : undefined}
               name={label}
             />
+            {tempo && (
+              <label className={`${pill} w-28 shrink-0 px-3.5`}>
+                <input
+                  className={`${pillInput} tabular-nums`}
+                  value={part.bpm}
+                  onChange={(e) => onChange({ bpm: e.target.value })}
+                  placeholder="Song's"
+                  inputMode="decimal"
+                  aria-label={`${label}: tempo in beats per minute, if not the song's`}
+                  aria-describedby={problem ? errorId : undefined}
+                  maxLength={5}
+                />
+                <span className="text-sm text-stone-500 dark:text-stone-400">BPM</span>
+              </label>
+            )}
           </>
         )}
       </div>

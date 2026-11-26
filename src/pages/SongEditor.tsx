@@ -52,6 +52,13 @@ import { useStoredState } from "@/hooks/useStoredState";
 import { AUDIO_STEM_IDS, hasAudioStems, readAudioStems } from "@/lib/stems";
 import { isActive, stemsOutdated, useSeparateStems, useStemJob } from "@/lib/stemJobs";
 import { checkParts, draftsKey, partDrafts } from "@/lib/medley";
+import {
+  MAX_BPM,
+  MIN_BPM,
+  TIME_SIGNATURES,
+  readTimeSignature,
+  type TimeSignature,
+} from "@/lib/click";
 import { YouTubePartsField } from "@/components/YouTubePartsField";
 import {
   useDeleteSong,
@@ -135,6 +142,20 @@ function SongForm({ song }: { song?: Song }) {
       }
     : EMPTY;
   const [fields, setFields] = useState(initial);
+  // The tempo, for the click track. Kept apart from the fields so songs still save on
+  // a database without its columns, while it's left alone.
+  const initialTempo = {
+    bpm: song?.bpm != null ? String(song.bpm) : "",
+    signature: readTimeSignature(song?.time_signature),
+  };
+  const [tempo, setTempo] = useState(initialTempo);
+  const tempoChanged =
+    tempo.bpm.trim() !== initialTempo.bpm || tempo.signature !== initialTempo.signature;
+  const bpm = tempo.bpm.trim() ? Number(tempo.bpm.trim().replace(",", ".")) : null;
+  const bpmProblem =
+    bpm !== null && !(bpm >= MIN_BPM && bpm <= MAX_BPM)
+      ? `Tempo is in beats per minute, from ${MIN_BPM} to ${MAX_BPM}.`
+      : "";
   const [preview, setPreview] = useState(false);
   /** What the last Convert did, until the text changes. */
   const [notice, setNotice] = useState<string | null>(null);
@@ -153,6 +174,7 @@ function SongForm({ song }: { song?: Song }) {
   const dirty =
     JSON.stringify(fields) !== JSON.stringify(initial) ||
     draftsKey(parts) !== initialParts ||
+    tempoChanged ||
     audio !== undefined ||
     foldersChanged;
   // Opened from a setlist: back there, rather than to the song's own screen.
@@ -202,6 +224,11 @@ function SongForm({ song }: { song?: Song }) {
         key: f.key || imported.key || "",
         content: imported.content,
       }));
+      if (imported.bpm || imported.timeSignature)
+        setTempo((t) => ({
+          bpm: t.bpm || (imported.bpm ? String(imported.bpm) : ""),
+          signature: t.bpm ? t.signature : (imported.timeSignature ?? t.signature),
+        }));
       setNotice(`Imported ${imported.title ?? file.name}. Check it in Preview.`);
     } catch (e) {
       setNotice(
@@ -236,7 +263,7 @@ function SongForm({ song }: { song?: Song }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     // What's wrong shows under each video.
-    if (Object.keys(checkedParts.problems).length > 0) return;
+    if (Object.keys(checkedParts.problems).length > 0 || bpmProblem) return;
     const { audio_transpose, ...rest } = fields;
     const youtube = checkedParts.rows;
     // Errors show below the text box from save.error.
@@ -255,6 +282,10 @@ function SongForm({ song }: { song?: Song }) {
           // Left out while there's none to save or clear, so songs still save on a
           // database without the column yet.
           ...((audio_transpose || song?.audio_transpose) && { audio_transpose }),
+          ...(tempoChanged && {
+            bpm: bpm === null ? null : Math.round(bpm * 10) / 10,
+            time_signature: tempo.signature,
+          }),
           // Marks syncing the page to the audio move with their lines.
           ...(song?.audio_sync?.length &&
             fields.content !== song.content && {
@@ -408,6 +439,34 @@ function SongForm({ song }: { song?: Song }) {
             />
           </label>
 
+          {/* The tempo and time signature, for the click track. */}
+          <div className="flex h-11 items-center gap-1 rounded-full border border-stone-300 pr-1.5 pl-4 focus-within:border-amber-500 dark:border-stone-700">
+            <input
+              className="w-12 bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-stone-400 dark:placeholder:text-stone-600"
+              value={tempo.bpm}
+              onChange={(e) => setTempo((t) => ({ ...t, bpm: e.target.value }))}
+              placeholder="—"
+              inputMode="decimal"
+              aria-label="Tempo, in beats per minute"
+              aria-invalid={Boolean(bpmProblem)}
+              aria-describedby={bpmProblem ? "bpm-problem" : undefined}
+              maxLength={5}
+            />
+            <span className="text-stone-500 dark:text-stone-400">BPM</span>
+            <select
+              value={tempo.signature}
+              onChange={(e) =>
+                setTempo((t) => ({ ...t, signature: e.target.value as TimeSignature }))
+              }
+              aria-label="Time signature"
+              className="ml-1 h-8 rounded-full bg-stone-100 px-2 text-sm font-semibold outline-none dark:bg-stone-800"
+            >
+              {TIME_SIGNATURES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </div>
+
           {/* New songs start without a capo; it can be set on the song screen, or here later. */}
           {song && (
             <div
@@ -439,6 +498,11 @@ function SongForm({ song }: { song?: Song }) {
             </div>
           )}
         </div>
+        {bpmProblem && (
+          <p id="bpm-problem" className="mt-2 px-4 text-sm text-red-600 dark:text-red-400">
+            {bpmProblem}
+          </p>
+        )}
 
         <div className="mt-4">
           <YouTubePartsField

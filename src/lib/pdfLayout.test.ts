@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { songFromPdf, type PdfText } from "./pdfLayout";
+import { songFromPdf, tempoFrom, type PdfText } from "./pdfLayout";
 
 const CHAR = 8.4;
 const LEFT = 36;
@@ -96,5 +96,17 @@ describe("songFromPdf", () => {
     expect(() => songFromPdf([{ width: 612, items: [sans("Just prose", 51, 700)] }])).toThrow(
       /no line of chords/,
     );
+  });
+});
+
+describe("tempoFrom", () => {
+  it.each([
+    ["Walking Home [D, 85 bpm, 4/4]", { bpm: 85, timeSignature: "4/4" }],
+    ["Tom: A Andamento: 67 Andamento: 4/4", { bpm: 67, timeSignature: "4/4" }],
+    ["Tempo: 72.5 6/8", { bpm: 72.5, timeSignature: "6/8" }],
+    ["Página: 1/2", {}],
+    ["Andamento: 7", {}],
+  ])("reads %j", (text, tempo) => {
+    expect(tempoFrom(text)).toEqual(tempo);
   });
 });

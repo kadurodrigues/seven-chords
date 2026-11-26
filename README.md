@@ -16,6 +16,10 @@ on a music stand.
   on the page scrolls along with the audio (evenly through the song until it's marked).
 - Rehearse along with a YouTube video, or a medley of several played one after another,
   each from its own start to its own end time. The page follows it like a recording.
+- Rehearse with a click track: a metronome on its own, or locked to the recording or
+  YouTube video. Sync finds an audio file's tempo and beat on the device (where it's
+  playing, so a live band's drift is followed); a YouTube video is synced by pressing
+  on a beat 1. Tempo and time signature also come from the editor or an imported PDF.
 - Group songs into setlists by gig name and date, with notes, who sings each song and
   which instrument starts it; and songs into folders.
 - Play with bandmates: find them by name and add them, then invite them to a gig (they accept or decline,
@@ -85,6 +89,8 @@ npm test        # unit tests, plus the database's row-level security policies (P
   library and setlists are cached in the browser so they open offline
 - `src/lib/youtube.ts`, `src/lib/medley.ts`: the YouTube player, playing a medley's videos
   on one timeline, and checking them in the editor
+- `src/lib/click.ts`, `src/components/ClickTrack.tsx`: the click track's beat, its Web
+  Audio scheduler and its card; `src/lib/tempo.ts`: finding a recording's tempo and beat
 - `src/lib/profiles.ts`, `src/lib/bandmates.ts`, `src/lib/invitations.ts`,
   `src/lib/shares.ts`, `src/lib/songShares.ts`: names, bandmates, gig invitations and
   sharing; `src/components/Notifications.tsx` is the bell

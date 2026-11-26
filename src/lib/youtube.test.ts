@@ -79,7 +79,7 @@ const part = (url: string, start: number | null, end: number | null, name = "") 
 describe("readYouTubeParts", () => {
   it("reads a single link, keeping its start, and nothing from nothing", () => {
     expect(readYouTubeParts([part(link(A, "?t=30"), null, null)])).toEqual([
-      { video: { id: A, start: 30 }, start: 30, end: null, name: "" },
+      { video: { id: A, start: 30 }, start: 30, end: null, name: "", bpm: null, beatOne: null },
     ]);
     expect(readYouTubeParts([])).toEqual([]);
     expect(readYouTubeParts(null)).toEqual([]);

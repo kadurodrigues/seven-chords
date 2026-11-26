@@ -7,7 +7,7 @@ import { SongView } from "@/components/SongView";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
 import { useMarkSongShareSeen, useSongShares } from "@/lib/songShares";
-import { useSaveAudioSync, useSong } from "@/lib/songs";
+import { useSaveAudioSync, useSaveClick, useSong } from "@/lib/songs";
 
 export function SongPage() {
   const { id } = useParams();
@@ -15,6 +15,7 @@ export function SongPage() {
   const { playable, save } = usePlaySettings();
   const me = useUserId();
   const saveSync = useSaveAudioSync();
+  const saveClick = useSaveClick();
 
   // Opening a song shared with you on its own clears its "New" mark.
   const unseen = useSongShares().data?.find(
@@ -31,6 +32,7 @@ export function SongPage() {
     <>
       <HeaderBack to="/?tab=songs" label="Songs" />
       <SongView
+        key={song.id}
         song={playable(song)}
         // The cache updates at once, so the view follows taps without waiting for the save.
         onPlaySettingsChange={(settings) => save(song, settings)}
@@ -38,6 +40,11 @@ export function SongPage() {
         onSyncSave={
           song.user_id === me
             ? (points) => saveSync.mutateAsync({ id: song.id, points })
+            : undefined
+        }
+        onClickSave={
+          song.user_id === me
+            ? (settings) => saveClick.mutate({ id: song.id, settings })
             : undefined
         }
         // A bandmate's song can be played but not edited.

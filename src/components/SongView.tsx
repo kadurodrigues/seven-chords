@@ -22,6 +22,14 @@ import {
 } from "react";
 
 import { AudioPlayer, type AudioLink } from "@/components/AudioPlayer";
+import {
+  ClickCard,
+  useClickTrack,
+  type ClickBeat,
+  type ClickChange,
+  type ClickSource,
+} from "@/components/ClickTrack";
+import { FloatingWindow } from "@/components/FloatingWindow";
 import { HeaderTitle } from "@/components/AppHeader";
 import { ChordRail, ChordStrip } from "@/components/ChordRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
@@ -37,7 +45,8 @@ import { CapoPicker, KeyPicker, SpeedPicker } from "@/components/PlayPickers";
 import { Popover } from "@/components/Popover";
 import { guessKey, lyricsOnly, parseChordPro, songChords, transposeSong } from "@/lib/chordpro";
 import { transposeChord } from "@/lib/chords";
-import { saveSongAudio } from "@/lib/audio";
+import { loadSongAudio, saveSongAudio } from "@/lib/audio";
+import { detectFileTempo } from "@/lib/tempo";
 import {
   MAX_SYNC_POINTS,
   readSyncPoints,
@@ -51,7 +60,9 @@ import { ordinalFret } from "@/lib/frets";
 import { nearest } from "@/lib/keys";
 import type { PlaySettings } from "@/lib/songs";
 import { audioStemPaths, hasAudioStems, readAudioStems } from "@/lib/stems";
-import { readYouTubeParts } from "@/lib/youtube";
+import { partAt, partOffsets, readYouTubeParts } from "@/lib/youtube";
+import { DEFAULT_BPM, beatsPerBar, medleyGrids, readTimeSignature, steadyGrid } from "@/lib/click";
+import type { ClickSettings } from "@/lib/songs";
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24, 27, 30, 34];
 
@@ -66,6 +77,9 @@ interface SongViewProps {
         | "audio_transpose"
         | "audio_sync"
         | "audio_stems"
+        | "bpm"
+        | "time_signature"
+        | "click_beat"
       >
     >;
   /** Saves a new key (transpose) or capo for the song. */
@@ -80,6 +94,8 @@ interface SongViewProps {
   onPrevious?: () => void;
   /** Saves new marks syncing the page to the audio; only for the song's owner. */
   onSyncSave?: (points: SyncPoint[]) => Promise<unknown>;
+  /** Saves the click's tempo and beat; only for the song's owner. */
+  onClickSave?: (settings: ClickSettings) => void;
   /** In a setlist: who sings this song at this gig, shown in the header. */
   singer?: string;
   /** In a setlist: the instrument that starts it alone at this gig. */
@@ -135,6 +151,8 @@ export interface SongViewControls {
    * (or YouTube) window with the marking controls at its foot.
    */
   sync?: Toggle;
+  /** The click track: on its own, or following the audio or YouTube. */
+  click: Toggle;
 }
 
 export function SongView({
@@ -145,6 +163,7 @@ export function SongView({
   onNext,
   onPrevious,
   onSyncSave,
+  onClickSave,
   singer,
   intro,
 }: SongViewProps) {
@@ -370,6 +389,132 @@ export function SongView({
     }
   };
 
+  // The click track. Changes show at once; your own song's are saved after a pause.
+  const [clickOpen, setClickOpen] = useState(false);
+  const [clickPatch, setClickPatch] = useState<ClickSettings>({});
+  const clickSong = {
+    bpm: song.bpm ?? null,
+    time_signature: song.time_signature ?? "4/4",
+    click_beat: song.click_beat ?? null,
+    youtube_parts: song.youtube_parts ?? [],
+    ...clickPatch,
+  };
+  const clickParts = useMemo(
+    () => readYouTubeParts(clickSong.youtube_parts),
+    [clickSong.youtube_parts],
+  );
+  const signature = readTimeSignature(clickSong.time_signature);
+  // A medley's videos each keep their own beat; parts and saved rows must line up.
+  const clickOnVideo =
+    media !== null &&
+    media === youtubeLink &&
+    clickParts.length > 0 &&
+    clickParts.length === clickSong.youtube_parts.length;
+  const clickSource: ClickSource | null = media
+    ? {
+        player: media.player,
+        playing: media.playing,
+        label: media === youtubeLink ? "video" : "audio",
+      }
+    : null;
+  const clickBeatAt = (time: number | null): ClickBeat & { part: number } => {
+    if (clickOnVideo) {
+      const offsets = partOffsets(clickParts);
+      const i = time === null ? 0 : partAt(clickParts, offsets, time);
+      const part = clickParts[i]!;
+      return {
+        bpm: part.bpm ?? clickSong.bpm,
+        signature,
+        beatOne: offsets[i]! + (part.beatOne ?? part.start),
+        part: i,
+        ...(clickParts.length > 1 && { where: `video ${i + 1}` }),
+      };
+    }
+    return {
+      bpm: clickSong.bpm,
+      signature,
+      beatOne: media ? (clickSong.click_beat ?? 0) : null,
+      part: 0,
+    };
+  };
+  const clickGrids = (free: boolean) => {
+    const bpm = clickSong.bpm ?? DEFAULT_BPM;
+    const perBar = beatsPerBar(signature);
+    if (free) return steadyGrid(bpm, 0, perBar);
+    if (clickOnVideo) return medleyGrids(clickParts, bpm, perBar);
+    return steadyGrid(bpm, clickSong.click_beat ?? 0, perBar);
+  };
+  const click = useClickTrack({ open: clickOpen, source: clickSource, grids: clickGrids });
+  const unsavedClick = useRef<ClickSettings>({});
+  const clickSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveClickRef = useRef(onClickSave);
+  saveClickRef.current = onClickSave;
+  const flushClick = useCallback(() => {
+    if (clickSaveTimer.current) clearTimeout(clickSaveTimer.current);
+    clickSaveTimer.current = null;
+    const settings = unsavedClick.current;
+    unsavedClick.current = {};
+    if (Object.keys(settings).length > 0) saveClickRef.current?.(settings);
+  }, []);
+  useEffect(() => flushClick, [flushClick]);
+  const changeClick = (change: ClickChange, time: number | null) => {
+    const patch: ClickSettings = {};
+    if (change.signature) patch.time_signature = change.signature;
+    const at = clickBeatAt(time);
+    if (clickOnVideo) {
+      const medley = clickParts.length > 1;
+      const offsets = partOffsets(clickParts);
+      const rows = clickSong.youtube_parts.map((row, i) =>
+        i !== at.part
+          ? row
+          : {
+              ...row,
+              ...(medley && change.bpm !== undefined && { bpm: change.bpm }),
+              ...(change.beatOne != null && {
+                beat_one: Math.max(0, Math.round((change.beatOne - offsets[i]!) * 1000) / 1000),
+              }),
+            },
+      );
+      if (!medley && change.bpm !== undefined) patch.bpm = change.bpm;
+      if ((medley && change.bpm !== undefined) || change.beatOne != null)
+        patch.youtube_parts = rows;
+    } else {
+      if (change.bpm !== undefined) patch.bpm = change.bpm;
+      if (change.beatOne != null && media)
+        patch.click_beat = Math.round(change.beatOne * 1000) / 1000;
+    }
+    setClickPatch((p) => ({ ...p, ...patch }));
+    if (!onClickSave) return;
+    unsavedClick.current = { ...unsavedClick.current, ...patch };
+    if (clickSaveTimer.current) clearTimeout(clickSaveTimer.current);
+    clickSaveTimer.current = setTimeout(flushClick, 800);
+  };
+  const closeClick = () => {
+    flushClick();
+    setClickOpen(false);
+  };
+  // Under the audio or YouTube window when one is open, else in a window of its own.
+  const clickHost = hearing ? "audio" : listening && video ? "youtube" : "window";
+  const clickCard = (inWindow: boolean) => (
+    <ClickCard
+      valueAt={clickBeatAt}
+      onChange={changeClick}
+      source={clickSource}
+      click={click}
+      canSave={Boolean(onClickSave)}
+      onClose={inWindow ? undefined : closeClick}
+      {...(audioPath &&
+        media !== null &&
+        media !== youtubeLink && {
+          detect: (perBar: number) =>
+            // Lined up where it's being listened to: a live band drifts.
+            loadSongAudio(audioPath).then((file) =>
+              detectFileTempo(file, perBar, media.player?.currentTime ?? 0),
+            ),
+        })}
+    />
+  );
+
   const written = useMemo(() => parseChordPro(song.content), [song.content]);
   // The chords are typed as shapes for the chart's capo. Moving the capo moves the
   // shapes the other way, so the song still sounds the same; a key change moves both.
@@ -466,6 +611,7 @@ export function SongView({
       },
     }),
     ...(onSyncSave && (audioPath || video) && { sync: { on: syncing, toggle: toggleSync } }),
+    click: { on: clickOpen, toggle: () => (clickOpen ? closeClick() : setClickOpen(true)) },
   };
 
   return (
@@ -680,9 +826,9 @@ export function SongView({
           defaultSemitones={song.audio_transpose ?? 0}
           onClose={closeAudio}
           onLink={linkAudio}
-          footer={
-            onSyncSave &&
-            syncing && (
+          footer={stacked(
+            clickOpen && clickHost === "audio" && clickCard(false),
+            onSyncSave && syncing && (
               <SyncControls
                 marks={syncPoints.length}
                 marking={marking}
@@ -695,8 +841,8 @@ export function SongView({
                 onDone={() => setSyncing(false)}
                 onSave={saveMarking}
               />
-            )
-          }
+            ),
+          )}
         />
       )}
       {hasStems && mixing && (
@@ -718,10 +864,9 @@ export function SongView({
           initialSeek={youtubeSeek}
           onClose={closeYouTube}
           onLink={linkYouTube}
-          footer={
-            onSyncSave &&
-            syncing &&
-            !audioPath && (
+          footer={stacked(
+            clickOpen && clickHost === "youtube" && clickCard(false),
+            onSyncSave && syncing && !audioPath && (
               <SyncControls
                 marks={syncPoints.length}
                 marking={marking}
@@ -734,9 +879,21 @@ export function SongView({
                 onDone={() => setSyncing(false)}
                 onSave={saveMarking}
               />
-            )
-          }
+            ),
+          )}
         />
+      )}
+      {clickOpen && clickHost === "window" && (
+        <FloatingWindow
+          storageKey="clickWindow"
+          label="Click track"
+          title="Click"
+          width={340}
+          onClose={closeClick}
+          closeLabel="Close the click"
+        >
+          {() => <div className="px-3 pb-3">{clickCard(true)}</div>}
+        </FloatingWindow>
       )}
 
       {picker?.kind === "key" && (
@@ -870,6 +1027,20 @@ function SyncControls({
       </div>
     </div>
   );
+}
+
+/** Cards under a player window, one above the other with a rule between. */
+function stacked(...cards: (ReactNode | false | undefined)[]): ReactNode {
+  const shown = cards.filter((c): c is ReactNode => Boolean(c));
+  if (shown.length === 0) return null;
+  return shown.map((card, i) => (
+    <div
+      key={i}
+      className={i > 0 ? "mt-3 border-t border-stone-200 pt-3 dark:border-stone-800" : undefined}
+    >
+      {card}
+    </div>
+  ));
 }
 
 function clock(seconds: number): string {

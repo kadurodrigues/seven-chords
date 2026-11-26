@@ -102,3 +102,21 @@ describe("medleySummary", () => {
     ).toBe("2 videos");
   });
 });
+
+describe("a medley part's tempo", () => {
+  const A = "https://youtu.be/aaaaaaaaaaa";
+  it("saves its own BPM, and checks it", () => {
+    const part = { ...emptyPart(), url: A, bpm: "92" };
+    expect(checkParts([part]).rows[0]?.bpm).toBe(92);
+    expect(Object.values(checkParts([{ ...part, bpm: "fast" }]).problems)).toHaveLength(1);
+  });
+
+  it("keeps beat 1 while the link stays the same", () => {
+    const [draft] = partDrafts({
+      youtube_parts: [{ url: A, start: null, end: null, name: "", beat_one: 1.5 }],
+    });
+    expect(checkParts([draft!]).rows[0]?.beat_one).toBe(1.5);
+    const moved = { ...draft!, url: "https://youtu.be/bbbbbbbbbbb" };
+    expect(checkParts([moved]).rows[0]).not.toHaveProperty("beat_one");
+  });
+});

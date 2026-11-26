@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Grid2x2,
   Highlighter,
+  Metronome,
   MonitorPlay,
   Mic,
   Folder as FolderIcon,
@@ -208,9 +209,7 @@ export function SongActions({
                       Capo
                     </Item>
                   )}
-                  {(controls.audio || controls.stems || controls.youtube) && (
-                    <Section>Media</Section>
-                  )}
+                  <Section>Media</Section>
                   {controls.audio && (
                     <Switch icon={AudioLines} toggle={controls.audio} close={close}>
                       Audio
@@ -236,6 +235,9 @@ export function SongActions({
                       {controls.youtube.disabled ? "YouTube (needs internet)" : "YouTube"}
                     </Switch>
                   )}
+                  <Switch icon={Metronome} toggle={controls.click} close={close}>
+                    Click
+                  </Switch>
                   {controls.sync && (
                     <Switch icon={Clock} toggle={controls.sync} close={close}>
                       Mark lines

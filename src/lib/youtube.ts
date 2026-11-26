@@ -60,6 +60,10 @@ export interface YouTubePart {
   /** Null plays to the end of the video, which only the last part does. */
   end: number | null;
   name: string;
+  /** Its own tempo for the click, in a medley; null: the song's. */
+  bpm: number | null;
+  /** Where a bar starts in its video, for the click; null: where it starts playing. */
+  beatOne: number | null;
 }
 
 /**
@@ -71,7 +75,7 @@ export function readYouTubeParts(saved: unknown): YouTubePart[] {
   const parts: YouTubePart[] = [];
   for (const row of rows) {
     if (!row || typeof row !== "object") continue;
-    const { url, start, end, name } = row as Record<string, unknown>;
+    const { url, start, end, name, bpm, beat_one } = row as Record<string, unknown>;
     const video = typeof url === "string" ? parseYouTube(url) : null;
     if (!video) continue;
     const from = typeof start === "number" && start >= 0 ? start : video.start;
@@ -80,6 +84,8 @@ export function readYouTubeParts(saved: unknown): YouTubePart[] {
       start: from,
       end: typeof end === "number" && end > from ? end : null,
       name: typeof name === "string" ? name.trim() : "",
+      bpm: typeof bpm === "number" && bpm > 0 ? bpm : null,
+      beatOne: typeof beat_one === "number" && beat_one >= 0 ? beat_one : null,
     });
     if (parts.at(-1)!.end === null) break;
   }
