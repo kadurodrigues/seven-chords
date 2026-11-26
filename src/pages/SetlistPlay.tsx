@@ -10,7 +10,7 @@ import { iconButton } from "@/components/ui";
 import { useSetlist } from "@/lib/setlists";
 import { useUserId } from "@/hooks/useOwned";
 import { usePlaySettings } from "@/hooks/usePlaySettings";
-import { useSaveAudioSync, useSongs } from "@/lib/songs";
+import { useSaveAudioSync, useSaveClick, useSongs } from "@/lib/songs";
 
 /** /setlists/:id/play/:number: one song of the setlist at a time, 1-based. */
 export function SetlistPlay() {
@@ -21,6 +21,7 @@ export function SetlistPlay() {
   const { playable, save } = usePlaySettings();
   const me = useUserId();
   const saveSync = useSaveAudioSync();
+  const saveClick = useSaveClick();
 
   const index = Number(number) - 1;
   const entry = entries[index];
@@ -91,6 +92,11 @@ export function SetlistPlay() {
         onSyncSave={
           song.user_id === me
             ? (points) => saveSync.mutateAsync({ id: song.id, points })
+            : undefined
+        }
+        onClickSave={
+          song.user_id === me
+            ? (settings) => saveClick.mutate({ id: song.id, settings })
             : undefined
         }
         onNext={onNext}

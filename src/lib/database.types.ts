@@ -30,6 +30,12 @@ export type SongRow = {
    * bass, guitar, piano, other). Empty object when none are attached.
    */
   audio_stems: Partial<Record<"vocals" | "drums" | "bass" | "guitar" | "piano" | "other", string>>;
+  /** Beats per minute, for the click track; null when not set. */
+  bpm: number | null;
+  /** "4/4", "3/4", "2/4" or "6/8". */
+  time_signature: string;
+  /** Where a bar starts in the audio file, for the click to follow it; null: at 0. */
+  click_beat: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -43,6 +49,10 @@ export type YouTubePartRow = {
   end: number | null;
   /** The song this part is, e.g. in a medley; may be empty. */
   name: string;
+  /** A medley part's own tempo for the click; missing or null: the song's. */
+  bpm?: number | null;
+  /** Where a bar starts in the video, for the click; missing or null: at the part's start. */
+  beat_one?: number | null;
 };
 
 export type SetlistRow = {
@@ -263,6 +273,9 @@ export type Database = {
         | "audio_transpose"
         | "audio_sync"
         | "audio_stems"
+        | "bpm"
+        | "time_signature"
+        | "click_beat"
       >;
       setlists: Table<SetlistRow, "archived_at" | "notes">;
       setlist_songs: Table<SetlistSongRow, "singer" | "intro">;

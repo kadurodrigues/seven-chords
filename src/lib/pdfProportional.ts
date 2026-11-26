@@ -9,7 +9,7 @@
 // such shapes are read as sharps, or as flats in a key written with flats.
 
 import { isChord } from "./chords";
-import type { ImportedSong, PdfPage, PdfShape } from "./pdfLayout";
+import { tempoFrom, type ImportedSong, type PdfPage, type PdfShape } from "./pdfLayout";
 
 interface Piece {
   str: string;
@@ -54,6 +54,7 @@ export function songFromProportionalPdf(pages: PdfPage[]): ImportedSong {
   }
   const headerText = firstRows.map((r) => rowText(r)).join("\n");
   song.key = KEY.exec(headerText)?.[1];
+  Object.assign(song, tempoFrom(headerText));
   const order = firstRows.map(orderOf).find(Boolean);
 
   const accidental = song.key && (song.key.includes("b") || FLAT_KEYS.has(song.key)) ? "b" : "#";

@@ -44,7 +44,7 @@ export function useSaveSong() {
       /** Newer columns may be left out, so saving works before their migrations have run. */
       fields: Omit<SongFields, "audio_transpose"> &
         Partial<Pick<SongFields, "audio_transpose">> &
-        Partial<Pick<Song, "capo" | "audio_sync" | "youtube_parts">>;
+        Partial<Pick<Song, "capo" | "audio_sync" | "youtube_parts" | "bpm" | "time_signature">>;
     }) => {
       const query = id
         ? supabase.from("songs").update(fields).eq("id", id)
@@ -145,6 +145,27 @@ export function useSavePlaySettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, settings }: { id: string; settings: PlaySettings }) => {
+      const { error } = await supabase.from("songs").update(settings).eq("id", id);
+      if (error) throw error;
+    },
+    onMutate: ({ id, settings }) => {
+      queryClient.setQueryData<Song[]>(songsKey, (songs = []) =>
+        songs.map((s) => (s.id === id ? { ...s, ...settings } : s)),
+      );
+    },
+  });
+}
+
+/** The click track's tempo and where its beat is, as set on the song screen. */
+export type ClickSettings = Partial<
+  Pick<Song, "bpm" | "time_signature" | "click_beat" | "youtube_parts">
+>;
+
+/** Saves the click's settings for your own song. Updates the cache at once. */
+export function useSaveClick() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, settings }: { id: string; settings: ClickSettings }) => {
       const { error } = await supabase.from("songs").update(settings).eq("id", id);
       if (error) throw error;
     },
