@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { beatsBetween, beatsPerBar, fitTaps, medleyGrids, steadyGrid } from "./click";
+import { beatsBetween, beatsPerBar, medleyGrids, steadyGrid } from "./click";
 import { readYouTubeParts } from "./youtube";
 
 describe("beatsBetween", () => {
@@ -56,22 +56,5 @@ describe("medleyGrids", () => {
       [272.25, true],
       [272.75, false],
     ]);
-  });
-});
-
-describe("fitTaps", () => {
-  it("needs three taps", () => {
-    expect(fitTaps([1, 1.5])).toBeNull();
-  });
-
-  it("finds a whole tempo and beat 1 from uneven taps", () => {
-    // About 100 BPM (0.6s), a little early and late, from 10.0s.
-    const fit = fitTaps([10.02, 10.58, 11.21, 11.79, 12.41]);
-    expect(fit?.bpm).toBe(100);
-    expect(fit?.beatOne).toBeCloseTo(10.0, 1);
-  });
-
-  it("ignores taps that go back in time", () => {
-    expect(fitTaps([3, 2, 1])).toBeNull();
   });
 });

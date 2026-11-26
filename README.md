@@ -17,8 +17,8 @@ on a music stand.
 - Rehearse along with a YouTube video, or a medley of several played one after another,
   each from its own start to its own end time. The page follows it like a recording.
 - Rehearse with a click track: a metronome on its own, or locked to the recording or
-  YouTube video, lined up by tapping along from a beat 1 (a medley's videos each keep
-  their own tempo). Tempo and time signature come from the editor or an imported PDF.
+  YouTube video, lined up by pressing Sync on a beat 1 while it plays (a medley's
+  videos each keep their own tempo). Tempo and time signature come from the editor or an imported PDF.
 - Group songs into setlists by gig name and date, with notes, who sings each song and
   which instrument starts it; and songs into folders.
 - Play with bandmates: find them by name and add them, then invite them to a gig (they accept or decline,

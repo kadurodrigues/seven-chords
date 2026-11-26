@@ -1,4 +1,4 @@
-import { Minus, Play, Plus, Square, X } from "lucide-react";
+import { Check, Minus, Play, Plus, RefreshCw, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useStoredState } from "@/hooks/useStoredState";
@@ -8,7 +8,6 @@ import {
   TIME_SIGNATURES,
   beatsPerBar,
   clampBpm,
-  fitTaps,
   type Beat,
   type Grid,
   type TimeSignature,
@@ -120,13 +119,10 @@ export function useClickTrack({
   };
 }
 
-/** Taps further apart than this start a new run. */
-const TAP_GAP = 2;
-
 /**
  * The click's card: under the audio or YouTube window, or in a window of its own.
- * Tempo, time signature and volume; tapping along sets the tempo and, following a
- * recording, where beat 1 is.
+ * Tempo, time signature and volume; with a recording playing, Sync on a beat 1
+ * lines the click up with it.
  */
 export function ClickCard({
   valueAt,
@@ -153,26 +149,22 @@ export function ClickCard({
   const change = (next: ClickChange) => onChange(next, time);
   const bpm = value.bpm ?? DEFAULT_BPM;
   const perBar = beatsPerBar(value.signature);
-  const taps = useRef<number[]>([]);
-  const [tapped, setTapped] = useState(0);
+  const [synced, setSynced] = useState(false);
+  const canSync = Boolean(source?.player && source.playing);
 
-  const tap = () => {
+  // Pressed on a beat 1 while the recording plays: the bars start there.
+  const sync = () => {
+    if (!source?.player || !source.playing) return;
     click.unlock();
-    // Following a recording, taps are on its timeline, so they place beat 1 too.
-    const now = source?.player ? source.player.currentTime : performance.now() / 1000;
-    const last = taps.current.at(-1);
-    if (last === undefined || now - last > TAP_GAP || now < last) taps.current = [];
-    taps.current.push(now);
-    setTapped(taps.current.length);
-    const fit = fitTaps(taps.current);
-    if (fit) change({ bpm: fit.bpm, ...(source?.player && { beatOne: fit.beatOne }) });
+    change({ beatOne: source.player.currentTime });
+    if (!click.on) click.toggle();
+    setSynced(true);
   };
-  // A run of taps ends after a pause.
   useEffect(() => {
-    if (!tapped) return;
-    const timer = setTimeout(() => setTapped(0), TAP_GAP * 1000);
+    if (!synced) return;
+    const timer = setTimeout(() => setSynced(false), 1500);
     return () => clearTimeout(timer);
-  }, [tapped]);
+  }, [synced]);
 
   const nudge = (seconds: number) =>
     change({ beatOne: Math.max(0, (value.beatOne ?? 0) + seconds) });
@@ -183,21 +175,11 @@ export function ClickCard({
   const textButton =
     "flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-semibold text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800";
 
-  const following = source && `the ${source.label}${value.where ? `, ${value.where}` : ""}`;
-  const hint = !following
-    ? "A steady click"
-    : !click.on || source.playing
-      ? `Follows ${following}`
-      : `Clicks while ${following} plays`;
-
   return (
     <div onPointerDown={click.unlock}>
-      <div className="flex items-start gap-2">
+      <div className="flex min-h-8 items-start gap-2">
         <BeatLight perBar={perBar} beat={click.on ? beat : null} />
-        <div className="min-w-0 flex-1 pl-1 text-sm leading-snug">
-          {onClose && <p className="font-semibold">Click</p>}
-          <p className={`truncate ${muted}`}>{hint}</p>
-        </div>
+        <div className="flex-1" />
         {onClose && (
           <button
             type="button"
@@ -244,25 +226,29 @@ export function ClickCard({
             <option key={s}>{s}</option>
           ))}
         </select>
-        <button
-          type="button"
-          onClick={tap}
-          className="ml-auto flex h-9 min-w-20 items-center justify-center rounded-full bg-stone-100 px-4 text-sm font-semibold hover:bg-stone-200 active:bg-amber-500 active:text-stone-950 dark:bg-stone-800 dark:hover:bg-stone-700"
-          title={
-            source
-              ? "Tap along with the recording, starting on a beat 1"
-              : "Tap along to set the tempo"
-          }
-        >
-          {tapped > 0 ? `Tap ${tapped}` : "Tap"}
-        </button>
       </div>
 
       {source && (
-        <div className="mt-2 flex items-center gap-1 text-sm">
-          <span className={`min-w-0 flex-1 pl-1 ${muted}`}>
-            {tapped > 0 && tapped < 3 ? "Keep tapping…" : "Tap from a beat 1 to line it up"}
-          </span>
+        <div className="mt-2 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={sync}
+            disabled={!canSync}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-stone-100 px-4 text-sm font-semibold hover:bg-stone-200 active:bg-amber-500 active:text-stone-950 disabled:opacity-40 disabled:hover:bg-stone-100 dark:bg-stone-800 dark:hover:bg-stone-700 dark:disabled:hover:bg-stone-800"
+            title={
+              canSync
+                ? `Press on a beat 1 to line the click up with the ${source.label}`
+                : `Play the ${source.label}, then press on a beat 1`
+            }
+          >
+            {synced ? (
+              <Check className="size-4" aria-hidden />
+            ) : (
+              <RefreshCw className="size-4" aria-hidden />
+            )}
+            {synced ? "Synced" : "Sync"}
+          </button>
+          <div className="flex-1" />
           {/* Fine-tuning where the beat falls, a hundredth of a second at a time. */}
           <button
             type="button"

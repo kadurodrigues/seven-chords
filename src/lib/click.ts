@@ -83,30 +83,6 @@ export function medleyGrids(parts: YouTubePart[], songBpm: number, perBar: numbe
   }));
 }
 
-/**
- * Taps along with the music, the first on a beat 1: the tempo (to a whole beat per
- * minute, as recordings are made) and where beat 1 falls. Null until there are
- * three taps in a steady enough rhythm.
- */
-export function fitTaps(times: number[]): { bpm: number; beatOne: number } | null {
-  if (times.length < 3) return null;
-  const n = times.length;
-  const meanI = (n - 1) / 2;
-  const meanT = times.reduce((sum, t) => sum + t, 0) / n;
-  let num = 0;
-  let den = 0;
-  times.forEach((t, i) => {
-    num += (i - meanI) * (t - meanT);
-    den += (i - meanI) ** 2;
-  });
-  const period = num / den;
-  if (!(period > 0)) return null;
-  const bpm = clampBpm(Math.round(60 / period));
-  const step = 60 / bpm;
-  const beatOne = times.reduce((sum, t, i) => sum + t - i * step, 0) / n;
-  return { bpm, beatOne };
-}
-
 /** Where the click takes its time from: a recording, or its own clock. */
 export interface ClickClock {
   /** Seconds on the timeline the beat grid is in. */
