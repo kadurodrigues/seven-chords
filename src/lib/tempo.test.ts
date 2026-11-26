@@ -23,7 +23,9 @@ function drums(bpm: number, firstBeat: number, seconds: number, perBar = 4): Flo
     if (inBar === 0) add(at, 0.25, (t) => Math.sin(2 * Math.PI * 60 * t) * Math.exp(-t * 14));
     else if (perBar === 4 && inBar === 2)
       add(at, 0.2, (t) => Math.sin(2 * Math.PI * 200 * t) * Math.exp(-t * 20) * 0.5);
-    else add(at, 0.15, (t) => noise() * 0.5 * Math.exp(-t * 30));
+    else add(at, 0.15, (t) => noise() * 0.3 * Math.exp(-t * 30));
+    // Every drum starts with the stick's click, as real ones do.
+    add(at, 0.01, (t) => noise() * 0.4 * Math.exp(-t * 400));
     for (const eighth of [0, 0.5])
       add(at + eighth * beat, 0.04, (t) => noise() * 0.15 * Math.exp(-t * 120));
   }

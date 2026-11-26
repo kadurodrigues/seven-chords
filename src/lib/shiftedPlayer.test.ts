@@ -18,11 +18,18 @@ function tone(hz: number, seconds: number): AudioBuffer {
   } as unknown as AudioBuffer;
 }
 
-/** Stands in for the browser's audio graph: `pull` asks the node for audio, as playback does. */
+/**
+ * Stands in for the browser's audio graph: `pull` asks the node for audio, as playback
+ * does, and the audio clock moves on by what was played.
+ */
 function fakeContext() {
   let node: { onaudioprocess: (event: unknown) => void } | null = null;
   let connected = false;
+  let clock = 0;
   const context = {
+    get currentTime() {
+      return clock;
+    },
     sampleRate: RATE,
     destination: {},
     resume: async () => undefined,
@@ -44,8 +51,10 @@ function fakeContext() {
       const left = new Float32Array(BLOCK);
       const right = new Float32Array(BLOCK);
       node!.onaudioprocess({
+        playbackTime: clock,
         outputBuffer: { getChannelData: (c: number) => (c === 0 ? left : right) },
       });
+      clock += BLOCK / RATE;
       out.push(...left);
     }
     return out;
@@ -79,6 +88,19 @@ describe("ShiftedPlayer", () => {
     // Twenty blocks of output used about twenty blocks of the recording.
     expect(player.currentTime).toBeGreaterThan((18 * BLOCK) / RATE);
     expect(player.currentTime).toBeLessThan((24 * BLOCK) / RATE);
+  });
+
+  test("tells the time heard, and picks up there after a pause", () => {
+    const { context, pull } = fakeContext();
+    const player = new ShiftedPlayer(context, tone(440, 3), () => undefined);
+    player.play();
+    pull(10);
+    const heard = player.currentTime;
+    // Ten blocks played, less what the filter kept back while it filled.
+    expect(heard).toBeGreaterThan((8 * BLOCK) / RATE);
+    expect(heard).toBeLessThanOrEqual((10 * BLOCK) / RATE);
+    player.pause();
+    expect(player.currentTime).toBeCloseTo(heard, 3);
   });
 
   test("pauses, seeks, and goes back to the start at the end", () => {

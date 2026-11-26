@@ -15,6 +15,10 @@ const MAX_BPM = 220;
 const BINS = 48;
 /** How much better than chance (1) the beats must gather to count as a steady beat. */
 const MIN_FIT = 1.25;
+/** Halve a tempo when its in-between beats are weaker than this against its beats… */
+const OFFBEAT_HALF = 0.66;
+/** …unless half would be slower than this. */
+const SLOWEST_HALF = 60;
 
 export interface DetectedTempo {
   bpm: number;
@@ -258,24 +262,33 @@ export function detectTempo(
   // Too flat to be a beat: nothing steady to follow.
   if (!best || best.fit < MIN_FIT) return null;
   let bpm = best.bpm;
-  // Every other beat much weaker, through the song (hi-hats or strums between the
-  // drums): those are eighth notes, and the tempo is half.
-  if (bpm / 2 >= MIN_BPM && offbeatRatio(onsets, fps, bpm) < 0.4) bpm /= 2;
+  // Recordings are made to a whole tempo, usually: take it when it fits about as well.
+  if (windowsFit(onsets, fps, Math.round(bpm)) >= best.fit * 0.99) bpm = Math.round(bpm);
+  // Every other beat clearly weaker, through the song (busy eighths between the
+  // drums of a ballad): those are eighth notes, and the tempo is half, as charts
+  // and MultiTracks give it. Calibrated on real recordings: two ballads (67, 70)
+  // came out at 0.50 and 0.61, a song at 125 at 0.68.
+  if (bpm / 2 >= SLOWEST_HALF && offbeatRatio(onsets, fps, bpm) < OFFBEAT_HALF) bpm /= 2;
 
   // A live band drifts: near where it's being listened to, its own tempo there.
   const frame = Math.min(onsets.length - 1, Math.max(0, Math.round((around - delay) * fps)));
   const span = Math.round(WINDOW_SECONDS * fps);
   const start = Math.max(0, Math.min(onsets.length - span, frame - span / 2));
   const local = onsets.subarray(start, start + span);
-  let here = { bpm, ...fold(local, fps, bpm) };
-  for (let b = bpm * 0.96; b <= bpm * 1.04; b += 0.05) {
+  // The song's own tempo there, unless a slightly different one clearly fits better
+  // (a band that has sped up or slowed down); a song played to a click keeps its own.
+  const steady = { bpm, ...fold(local, fps, bpm) };
+  let here = steady;
+  for (let b = bpm * 0.98; b <= bpm * 1.02; b += 0.05) {
     const folded = fold(local, fps, b);
     if (folded.score > here.score) here = { bpm: b, ...folded };
   }
-  // Recordings are made to a whole tempo: take it when it fits about as well.
-  const whole = Math.round(here.bpm);
-  const wholeFold = fold(local, fps, whole);
-  if (wholeFold.score >= here.score * 0.98) here = { bpm: whole, ...wholeFold };
+  if (here.score < steady.score * 1.05) here = steady;
+  else {
+    const whole = Math.round(here.bpm);
+    const wholeFold = fold(local, fps, whole);
+    if (wholeFold.score >= here.score * 0.98) here = { bpm: whole, ...wholeFold };
+  }
 
   const period = (60 * fps) / here.bpm;
   const beat = start + here.phase;
