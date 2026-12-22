@@ -32,7 +32,7 @@ import {
 import { FloatingWindow } from "@/components/FloatingWindow";
 import { HeaderTitle } from "@/components/AppHeader";
 import { ChordRail, ChordStrip } from "@/components/ChordRail";
-import { NashvilleStrip } from "@/components/NashvilleStrip";
+import { NashvilleRail } from "@/components/NashvilleRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
 import { StemMixerPlayer } from "@/components/StemMixerPlayer";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
@@ -675,9 +675,6 @@ export function SongView({
         <IntroBadge intro={intro} />
       </div>
 
-      {showNumbers && !lyricsOnlyOn && chartKey && (
-        <NashvilleStrip chartKey={chartKey} capo={capo} />
-      )}
       {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordStrip chords={chords} />}
 
       <div className="mx-auto flex max-w-6xl items-start gap-3 pr-3">
@@ -705,6 +702,9 @@ export function SongView({
           {footer}
         </main>
 
+        {showNumbers && !lyricsOnlyOn && chartKey && (
+          <NashvilleRail chartKey={chartKey} capo={capo} />
+        )}
         {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordRail chords={chords} />}
       </div>
 
