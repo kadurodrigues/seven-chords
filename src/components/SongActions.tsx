@@ -11,6 +11,7 @@ import {
   AudioLines,
   SlidersHorizontal,
   Grid2x2,
+  Hash,
   Highlighter,
   Metronome,
   MonitorPlay,
@@ -192,6 +193,11 @@ export function SongActions({
                   {controls.chordDiagrams && (
                     <Switch icon={Grid2x2} toggle={controls.chordDiagrams} close={close}>
                       Chord diagrams
+                    </Switch>
+                  )}
+                  {controls.numbers && (
+                    <Switch icon={Hash} toggle={controls.numbers} close={close}>
+                      Nashville numbers
                     </Switch>
                   )}
                   {controls.capo && (

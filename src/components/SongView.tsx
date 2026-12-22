@@ -32,6 +32,7 @@ import {
 import { FloatingWindow } from "@/components/FloatingWindow";
 import { HeaderTitle } from "@/components/AppHeader";
 import { ChordRail, ChordStrip } from "@/components/ChordRail";
+import { NashvilleRail } from "@/components/NashvilleRail";
 import { IntroBadge, SingerBadge } from "@/components/IntroBadge";
 import { StemMixerPlayer } from "@/components/StemMixerPlayer";
 import { YouTubePlayer } from "@/components/YouTubePlayer";
@@ -133,6 +134,8 @@ export interface SongViewControls {
   lyricMode: Toggle;
   /** The chord diagrams; none in lyric mode or for a song without chords. */
   chordDiagrams?: Toggle;
+  /** The key's Nashville numbers (1 = D in D); none in lyric mode or without a key. */
+  numbers?: Toggle;
   /** The audio player, when the song has audio. */
   audio?: Toggle;
   /** Experimental Demucs stem mixer, when stems are attached. */
@@ -181,6 +184,7 @@ export function SongView({
   // Chord diagrams start hidden, so the lyrics have the room; the ⋯ menu shows them.
   // (A new key: devices that showed them under the old default start hidden too.)
   const [showChords, setShowChords] = useStoredState("chordDiagrams", false);
+  const [showNumbers, setShowNumbers] = useStoredState("nashvilleNumbers", false);
   const [lyricsOnlyOn, setLyricsOnly] = useStoredState("lyricMode", false);
   const [speed, setSpeed] = useStoredState("scrollSpeed", 3);
   const [playing, setPlaying] = useState(false);
@@ -528,6 +532,8 @@ export function SongView({
   const originalKey = song.key || (shapesKey && transposeChord(shapesKey, chartCapo));
   // The key the song sounds in, whatever the capo.
   const key = originalKey && transposeChord(originalKey, transpose);
+  // The key of the chords on the chart: with a capo on, the shapes being fingered.
+  const chartKey = (key && (capo > 0 ? capoShape(key, capo) : key)) || "";
 
   // Maps each visible line back to the sync points that trigger it. In lyric mode, a
   // mark placed on a chord-only intro row attaches to the next visible line.
@@ -590,6 +596,10 @@ export function SongView({
     ...(!lyricsOnlyOn &&
       chords.length > 0 && {
         chordDiagrams: { on: showChords, toggle: () => setShowChords((on) => !on) },
+      }),
+    ...(!lyricsOnlyOn &&
+      chartKey && {
+        numbers: { on: showNumbers, toggle: () => setShowNumbers((on) => !on) },
       }),
     ...(audioPath && { audio: { on: hearing, toggle: openAudio } }),
     ...(hasStems && { stems: { on: mixing, toggle: openStems } }),
@@ -692,6 +702,9 @@ export function SongView({
           {footer}
         </main>
 
+        {showNumbers && !lyricsOnlyOn && chartKey && (
+          <NashvilleRail chartKey={chartKey} capo={capo} />
+        )}
         {showChords && !lyricsOnlyOn && chords.length > 0 && <ChordRail chords={chords} />}
       </div>
 
