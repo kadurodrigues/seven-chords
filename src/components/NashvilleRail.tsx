@@ -27,14 +27,10 @@ export function NashvilleRail({ chartKey, capo }: { chartKey: string; capo: numb
             key={number}
             className="flex aspect-square flex-col items-center justify-center rounded-xl bg-white dark:bg-stone-950"
           >
-            <span className="text-2xl leading-none font-bold tabular-nums sm:text-3xl">
+            <span className="text-base leading-none font-bold tabular-nums sm:text-xl">
               {number}
             </span>
-            <span
-              className={`text-chord mt-1 font-bold whitespace-nowrap ${
-                chord.length > 4 ? "text-xs sm:text-sm" : "text-sm sm:text-base"
-              }`}
-            >
+            <span className="text-chord mt-1 text-base leading-none font-bold whitespace-nowrap sm:text-xl">
               {chord}
             </span>
           </li>
